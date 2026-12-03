@@ -8,7 +8,7 @@ Copy from `dependabot-templates/` into each repo’s `.github/dependabot.yml`:
 
 | Template | Repos |
 | --- | --- |
-| `npm.yml` | FinaticWeb, FinaticConnect, FinaticClientSDK, FinaticServerSDK-Node, FinaticTester |
+| `npm.yml` | FinaticWeb, FinaticClientSDK, FinaticServerSDK-Node, FinaticTester |
 | `pip.yml` | FinaticAPI, FinaticCore, FinaticBackground, FinaticServerSDK-Python, FinaticMTConnector |
 | `finatic-orchestrator.yml` | Finatic |
 | `demoapps-multi.yml` | FinaticDemoApps |
@@ -24,7 +24,7 @@ Copy from `security-templates/` into each repo’s `.github/workflows/security.y
 | Template | Repos |
 | --- | --- |
 | `security-python.yml` | FinaticAPI, FinaticCore, FinaticBackground, FinaticServerSDK-Python, FinaticMTConnector |
-| `security-npm.yml` | FinaticWeb, FinaticConnect, FinaticClientSDK, FinaticServerSDK-Node |
+| `security-npm.yml` | FinaticWeb, FinaticClientSDK, FinaticServerSDK-Node |
 | `security-tester.yml` | FinaticTester |
 | `security-orchestrator.yml` | Finatic |
 | `security-demoapps.yml` | FinaticDemoApps |
