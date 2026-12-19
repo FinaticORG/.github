@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Shared SDK conformance vectors: copy them into an SDK repo and check the copy is byte-identical.
+
+  conformance.py sync  <dir>   copy sdk-conformance/*.json into <dir> (the SDK's test-resource dir)
+  conformance.py check <dir>   fail when <dir> differs from the pinned vectors (names, bytes)
+  conformance.py manifest      rewrite sdk-conformance/MANIFEST.sha256 (run after editing a vector)
+
+The vectors live once, in FinaticORG/.github `sdk-conformance/`; every SDK keeps a byte-identical copy
+(so its tests run offline) and CI proves the copy is current. Webhook signature vectors are owned by
+the webhook work (tests/fixtures/webhook-signature-fixtures.json) and are not part of this set.
+"""
+import hashlib
+import pathlib
+import shutil
+import sys
+
+SRC = pathlib.Path(__file__).resolve().parent.parent / "sdk-conformance"
+
+
+def vectors() -> list[pathlib.Path]:
+    return sorted(SRC.glob("*.json"))
+
+
+def digest(path: pathlib.Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def manifest_text() -> str:
+    return "".join(f"{digest(p)}  {p.name}\n" for p in vectors())
+
+
+def main(argv: list[str]) -> int:
+    cmd = argv[1] if len(argv) > 1 else ""
+    if cmd == "manifest":
+        (SRC / "MANIFEST.sha256").write_text(manifest_text())
+        return 0
+    if cmd not in ("sync", "check") or len(argv) != 3:
+        print(__doc__)
+        return 2
+    if (SRC / "MANIFEST.sha256").read_text() != manifest_text():
+        print("MANIFEST.sha256 is stale: run conformance.py manifest", file=sys.stderr)
+        return 1
+    dest = pathlib.Path(argv[2])
+    if cmd == "sync":
+        dest.mkdir(parents=True, exist_ok=True)
+        for p in vectors():
+            shutil.copyfile(p, dest / p.name)
+        return 0
+    bad = []
+    for p in vectors():
+        q = dest / p.name
+        if not q.is_file() or q.read_bytes() != p.read_bytes():
+            bad.append(p.name)
+    extra = sorted(q.name for q in dest.glob("*.json") if q.name not in {p.name for p in vectors()}) if dest.is_dir() else []
+    if bad or extra:
+        print(f"{dest}: out of date: {', '.join(bad) or '-'}; unknown files: {', '.join(extra) or '-'}\n"
+              f"run: .github/sdk-tooling/conformance.py sync {dest}", file=sys.stderr)
+        return 1
+    print(f"{dest}: conformance vectors current ({len(vectors())} files)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
