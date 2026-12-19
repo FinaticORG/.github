@@ -1,0 +1,69 @@
+name: SDK security (reusable)
+
+# The one security policy for every SDK repo. Cost controls:
+# - PR / push: actionlint + gitleaks only (cheap)
+# - schedule / workflow_dispatch only: + osv, licenses (npm/pip SDKs), codeql
+# - Dependabot PRs get the cheap jobs only
+# Callers pass only what differs per language. The nested reusable-*.yml workflows
+# keep their existing `@main` convention.
+
+on:
+  workflow_call:
+    inputs:
+      codeql_languages:
+        description: 'JSON array of CodeQL languages, e.g. ["go"]; empty = no CodeQL (Dart, PHP, Swift need other tooling)'
+        type: string
+        default: ""
+      licenses:
+        description: npm | pip | "" (license check for ecosystems that have a reusable checker)
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  actionlint:
+    uses: FinaticORG/.github/.github/workflows/reusable-actionlint.yml@main
+    with:
+      strict: true
+
+  gitleaks:
+    uses: FinaticORG/.github/.github/workflows/reusable-gitleaks.yml@main
+    with:
+      strict: true
+      scan-mode: no-git
+
+  osv:
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    uses: FinaticORG/.github/.github/workflows/reusable-osv.yml@main
+    with:
+      strict: true
+
+  licenses-npm:
+    if: >-
+      inputs.licenses == 'npm' && github.actor != 'dependabot[bot]' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    uses: FinaticORG/.github/.github/workflows/reusable-licenses-npm.yml@main
+    with:
+      strict: true
+
+  licenses-pip:
+    if: >-
+      inputs.licenses == 'pip' && github.actor != 'dependabot[bot]' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    uses: FinaticORG/.github/.github/workflows/reusable-licenses-pip.yml@main
+    with:
+      strict: true
+
+  codeql:
+    if: >-
+      inputs.codeql_languages != '' && github.actor != 'dependabot[bot]' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    uses: FinaticORG/.github/.github/workflows/reusable-codeql.yml@main
+    with:
+      languages: ${{ inputs.codeql_languages }}

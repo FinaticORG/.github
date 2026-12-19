@@ -1,0 +1,104 @@
+name: SDK prepare release (reusable)
+
+# Step 1 of the one release flow (see sdk-tooling/README.md):
+#   develop --(promotion PR, human)--> main --Prepare release--> chore(release) PR --merge-->
+#   push tag --> release.yml (sdk-release.yml) publishes and opens the develop sync PR.
+#
+# This workflow opens "chore(release): vX.Y.Z" against main: sets the version in the
+# single source file and every mirror, regenerates when the generated tree embeds the
+# version, and writes the CHANGELOG entry from conventional commits since the last tag.
+# It never publishes and never tags.
+
+on:
+  workflow_call:
+    inputs:
+      tooling_ref:
+        description: Full sha of FinaticORG/.github that holds sdk-tooling (must equal the caller's `uses:` sha)
+        type: string
+        required: true
+      version:
+        description: Version to release (X.Y.Z)
+        type: string
+        required: true
+      toolchain:
+        type: string
+        required: true
+      toolchain_version:
+        type: string
+        default: ""
+      install_cmd:
+        type: string
+        default: ""
+      regenerate_cmd:
+        description: Regenerate after the version bump (empty = the generated tree does not embed the version)
+        type: string
+        default: scripts/generate.sh
+      base:
+        type: string
+        default: main
+      tag_prefix:
+        description: '"v" (default) or "" (SwiftPM needs plain X.Y.Z tags)'
+        type: string
+        default: v
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    env:
+      SDK_TOOLING_DIR: ${{ github.workspace }}/.sdk-tooling/sdk-tooling
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.base }}
+          fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          repository: FinaticORG/.github
+          ref: ${{ inputs.tooling_ref }}
+          path: .sdk-tooling
+          persist-credentials: false
+      - name: Tooling pin is consistent
+        run: |
+          echo ".sdk-tooling/" >> .git/info/exclude
+          python3 "$SDK_TOOLING_DIR/check_pin.py" --expect "${{ inputs.tooling_ref }}"
+      - uses: ./.sdk-tooling/sdk-tooling/actions/setup
+        with:
+          toolchain: ${{ inputs.toolchain }}
+          version: ${{ inputs.toolchain_version }}
+          install: ${{ inputs.install_cmd }}
+      - name: Set version and write changelog
+        env:
+          REGENERATE: ${{ inputs.regenerate_cmd }}
+          TAG_PREFIX: ${{ inputs.tag_prefix }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/${TAG_PREFIX}${VERSION}" >/dev/null; then
+            echo "::error::Tag ${TAG_PREFIX}${VERSION} already exists."; exit 1
+          fi
+          scripts/tooling.sh version check
+          scripts/tooling.sh version assert-newer "$VERSION"
+          scripts/tooling.sh version set "$VERSION"
+          if [ -n "$REGENERATE" ]; then bash -euo pipefail -c "$REGENERATE" >/dev/null; fi
+          scripts/tooling.sh version check
+          scripts/tooling.sh release_changelog --version "$VERSION"
+          scripts/tooling.sh changelog_entry "$VERSION" > /dev/null
+      - name: Open release pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ inputs.base }}
+          TAG_PREFIX: ${{ inputs.tag_prefix }}
+        run: |
+          BRANCH="chore/release-${TAG_PREFIX}${VERSION}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add -A
+          git commit -m "chore(release): ${TAG_PREFIX}${VERSION}"
+          git push --force origin "$BRANCH"
+          gh api "repos/$GITHUB_REPOSITORY/pulls" -X POST \
+            -f title="chore(release): ${TAG_PREFIX}${VERSION}" -f head="$BRANCH" -f base="$BASE" \
+            -f body="Sets the SDK version to ${VERSION} (single source + mirrors, checked) and adds its CHANGELOG entry. After merge, tag the merge commit \`${TAG_PREFIX}${VERSION}\` (git tag ${TAG_PREFIX}${VERSION} <merge sha> && git push origin ${TAG_PREFIX}${VERSION}); release.yml publishes."

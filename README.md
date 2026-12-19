@@ -17,6 +17,13 @@ Copy from `dependabot-templates/` into each repo’s `.github/dependabot.yml`:
 
 All templates: weekly schedule, `target-branch: develop`, `open-pull-requests-limit: 2`, assignees/reviewers `founders`, grouped minor/patch.
 
+## SDK tooling (all 11 Finatic SDK repos)
+
+`sdk-tooling/` is the single implementation of spec curation, version handling, drift checks, release
+changelogs and the spec-lag alert; `sdk-*.yml` under `.github/workflows/` are the reusable workflows built
+on it (spec-sync, prepare-release, release, security, checks, spec-lag). Callers pin the workflow sha and
+`tooling_ref` to the same commit. Start at [`sdk-tooling/README.md`](sdk-tooling/README.md).
+
 ## Security templates (cost controls)
 
 Copy from `security-templates/` into each repo’s `.github/workflows/security.yml`:
