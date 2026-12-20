@@ -5,3 +5,4 @@ export * from './response-utils';
 export * from './validation';
 export * from './realtime/client';
 export * from './realtime/types';
+export * from './decimal';
