@@ -9,6 +9,7 @@
 | `src/plain-object.ts` | class instances to plain objects |
 | `src/response-utils.ts` | unwrap an axios response |
 | `src/validation.ts` | zod `validateParamsWith(schema, params, config, createError)`, `numberSchema`, `stringSchema` |
+| `src/decimal.ts` | lossless decimals (COV15-04): `parseJsonLossless`, `stringifyJsonLossless`, `canonicalDecimal`, `isDecimalField`, `DecimalString` |
 | `src/realtime/types.ts` | realtime status/error/ticket/socket types; the event-carrying ones are generic (`...Of<TEvent>`) |
 | `src/realtime/client.ts` | `RealtimeClientCore<TEvent, TEventType>`: the WebSocket client (reconnect, resume, dedupe, pacing) |
 

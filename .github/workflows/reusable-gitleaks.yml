@@ -26,12 +26,15 @@ jobs:
         with:
           fetch-depth: ${{ inputs.scan-mode == 'git' && 0 || 1 }}
 
-      - name: Install Gitleaks
+      - name: Install Gitleaks (pinned, checksum verified)
         env:
           GITLEAKS_VERSION: "8.28.0"
+          # sha256 of gitleaks_8.28.0_linux_x64.tar.gz from the release checksums file
+          GITLEAKS_SHA256: "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb"
         run: |
-          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
-            | tar -xz -C /usr/local/bin gitleaks
+          curl -fsSLo "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C /usr/local/bin gitleaks
           gitleaks version
 
       - name: Write scan config
@@ -43,12 +46,12 @@ jobs:
           useDefault = true
 
           [allowlist]
-          description = "Build artifacts, local env files, tests, docs examples, and known CI/fixture false positives"
+          description = "Build artifacts, tests, docs examples, and known CI/fixture false positives"
           paths = [
             '''gitleaks-ci\.toml''',
             '''(^|/)(node_modules|build|dist|\.next|\.vercel|__pycache__|\.venv|venv|\.turbo|\.cache|coverage)(/|$)''',
-            '''(^|/)\.env(\..+)?$''',
             '''(^|/)(tests?|testdata)(/|$)''',
+            '''(^|/)sdk-conformance/webhook-signature\.json$''',  # public HMAC test vectors shared by every SDK
             '''(^|/)docs(/|$)''',
             '''(^|/)(content|documentation)(/|$)''',
             '''env-variables-model\.ts$''',
@@ -83,7 +86,35 @@ jobs:
             '''vp8WLd6nIY-0igRsOWoP6YqtvWMw5xYtCUXja3J_Cfg=''',
             # Public Robinhood OAuth client id embedded in their apps
             '''c82SH0WZOsabOXGP2sxqcj34FxkvfnWRZBKlBjFS''',
+            # Discord snowflake ids in env examples (public ids, not secrets)
+            '''(?i)DISCORD_(GUILD|BOT_USER|CHANNEL)_ID=\d+''',
           ]
+
+          # COV12-09: committed env files are scanned (they were allowlisted), and two
+          # leak shapes the defaults miss. Same rules as FinaticORG/Infra .gitleaks.toml.
+          [[rules]]
+          id = "finatic-env-secret-assignment"
+          description = "Secret-named variable assigned a literal value in an env file"
+          path = '''(?i)(^|/)\.env([._-][^/]*)?$'''
+          regex = '''(?im)^[ \t]*(?:export[ \t]+)?[A-Z0-9_]*(?:PASS|PASSWD|PASSWORD|SECRET|PRIVATE_KEY|SERVICE_ROLE_KEY|ENCRYPTION_KEY|API_KEY|ACCESS_KEY|AUTH_TOKEN|ACCESS_TOKEN|REFRESH_TOKEN|SALT)[A-Z0-9_]*[ \t]*=[ \t]*["']?([^\s"'#]{8,})'''
+          secretGroup = 1
+          entropy = 3.0
+          keywords = ["pass", "secret", "key", "token", "salt"]
+
+            [[rules.allowlists]]
+            description = "References and obvious placeholders"
+            regexTarget = "secret"
+            regexes = [
+              '''^\$''',
+              '''^<.*>$''',
+              '''(?i)^(changeme|placeholder|example|dummy|redacted|your[_-].*|xxx+)$''',
+              '''(?i)(replace[_-](me|with)|change[_-]?me|(^|[_-])dev[_-])''',
+            ]
+
+          [[rules]]
+          id = "finatic-terraform-state"
+          description = "Terraform state or state backup committed (holds provider secrets in plain text)"
+          path = '''(?i)(^|/)[^/]*\.tfstate(\.[^/]*)?$'''
           EOF
 
       - name: Run Gitleaks (working tree)
