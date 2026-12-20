@@ -48,7 +48,7 @@ jobs:
             '''gitleaks-ci\.toml''',
             '''(^|/)(node_modules|build|dist|\.next|\.vercel|__pycache__|\.venv|venv|\.turbo|\.cache|coverage)(/|$)''',
             '''(^|/)\.env(\..+)?$''',
-            '''(^|/)tests?(/|$)''',
+            '''(^|/)(tests?|testdata)(/|$)''',
             '''(^|/)docs(/|$)''',
             '''(^|/)(content|documentation)(/|$)''',
             '''env-variables-model\.ts$''',
