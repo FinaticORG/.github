@@ -59,6 +59,9 @@ jobs:
             '''yarn\.lock$''',
             '''pnpm-lock\.yaml$''',
             '''uv\.lock$''',
+            # Shared webhook-signature conformance vectors: fixed test-only HMAC keys hardcoded in
+            # FinaticBackground scripts/gen_webhook_signature_fixtures.py; never a real subscription secret.
+            '''(^|/)sdk-conformance/webhook-signature\.json$''',
           ]
           regexTarget = "match"
           regexes = [
