@@ -69,10 +69,10 @@ jobs:
       PROV: spec/finaticapi-v1.provenance.json
       SDK_TOOLING_DIR: ${{ github.workspace }}/.sdk-tooling/sdk-tooling
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.base }}
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: FinaticORG/.github
           ref: ${{ inputs.tooling_ref }}
@@ -163,7 +163,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/spec-noop"
           echo "${{ steps.gate.outputs.spec_sha256 }}" > "$RUNNER_TEMP/spec-noop/hash"
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         if: steps.diff.outputs.noop == 'true'
         with:
           path: ${{ runner.temp }}/spec-noop

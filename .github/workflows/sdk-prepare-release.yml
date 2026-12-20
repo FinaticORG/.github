@@ -52,11 +52,11 @@ jobs:
       SDK_TOOLING_DIR: ${{ github.workspace }}/.sdk-tooling/sdk-tooling
       VERSION: ${{ inputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.base }}
           fetch-depth: 0
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: FinaticORG/.github
           ref: ${{ inputs.tooling_ref }}
