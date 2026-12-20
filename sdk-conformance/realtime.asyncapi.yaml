@@ -24,6 +24,7 @@ channels:
       resumed: {$ref: '#/components/messages/resumed'}
       resumeGap: {$ref: '#/components/messages/resumeGap'}
       error: {$ref: '#/components/messages/error'}
+      auth: {$ref: '#/components/messages/auth'}
       subscribe: {$ref: '#/components/messages/subscribe'}
       unsubscribe: {$ref: '#/components/messages/unsubscribe'}
       ping: {$ref: '#/components/messages/ping'}
@@ -44,6 +45,7 @@ operations:
     action: send
     channel: {$ref: '#/channels/stream'}
     messages:
+      - $ref: '#/channels/stream/messages/auth'
       - $ref: '#/channels/stream/messages/subscribe'
       - $ref: '#/channels/stream/messages/unsubscribe'
       - $ref: '#/channels/stream/messages/ping'
@@ -139,6 +141,14 @@ components:
             description: invalid_subscription, subscription_limit, rate_limited, unknown_message, resume_already_used, invalid_resume. New codes may appear.
           message: {type: string}
           requestId: {type: string, description: The requestId of the client frame that failed, when it had one.}
+    auth:
+      summary: First frame the client sends; carries the one-time ticket (it is not put in the URL).
+      payload:
+        type: object
+        required: [type, ticket]
+        properties:
+          type: {const: auth}
+          ticket: {type: string, minLength: 1}
     subscribe:
       payload:
         type: object

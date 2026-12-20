@@ -89,7 +89,6 @@ METHOD_NAMES = {
     "finaticV1GetAccountsAccountIdPositions": "listPositions",
     "finaticV1GetAccountsAccountIdRiskStatus": "getRiskStatus",
     "finaticV1GetAccountsAccountIdTransactions": "listTransactions",
-    "finaticV1GetAccountsAccountIdResource": "getAccountResource",
     "finaticV1GetAccountsAllocation": "getAllocation",
     "finaticV1GetAccountsHistory": "getValueHistory",
     "finaticV1GetAccountsRealizedPnl": "getRealizedPnl",
@@ -105,10 +104,6 @@ METHOD_NAMES = {
     "finaticV1GetAccountsAccountIdFills": "listFills",
     "finaticV1GetAccountsAccountIdHistory": "getAccountValueHistory",
     "finaticV1GetAccountsAccountIdRealizedPnl": "getAccountRealizedPnl",
-    "finaticV1DeleteCompanyMtIngestHost": "removeMtIngestHost",
-    "finaticV1PutCompanyMtIngestHost": "setMtIngestHost",
-    "finaticV1GetCompanyMtIngestHostStatus": "getMtIngestHostStatus",
-    "finaticV1PostCompanyMtIngestHostVerify": "verifyMtIngestHost",
     "finaticV1GetIntegrationsBrokerOrderSchema": "getPublicOrderSchema",
     "finaticV1PostRealtimeTicket": "createRealtimeTicket",
     "finaticV1GetIntegrations": "listIntegrations",
@@ -118,6 +113,7 @@ METHOD_NAMES = {
     "finaticV1GetSessionSessionIdUser": "getSessionUser",
     "finaticV1PostSessions": "createSession",
     "finaticV1GetSessionsSessionId": "getSession",
+    "finaticV1PostSessionsConnectLinks": "createConnectLink",
     "finaticV1PostSessionsSessionIdPortalLinks": "createPortalLink",
     "finaticV1GetSessionsSessionIdSyncStatus": "getSessionSyncStatus",
     "finaticV1GetSessionsSessionIdUser": "getSessionUserForCompany",
@@ -129,6 +125,11 @@ METHOD_NAMES = {
     "finaticV1PostWebhooksSubscriptions": "createWebhookSubscription",
     "finaticV1PatchWebhooksSubscriptionsSubscriptionId": "updateWebhookSubscription",
     "finaticV1PostWebhooksSubscriptionsSubscriptionIdRevoke": "revokeWebhookSubscription",
+    "finaticV1PostWebhooksSubscriptionsSubscriptionIdRotateSecret": "rotateWebhookSecret",
+    "finaticV1PostWebhooksSubscriptionsSubscriptionIdResume": "resumeWebhookSubscription",
+    "finaticV1GetWebhooksSubscriptionsSubscriptionIdRedeliveries": "listWebhookRedeliveries",
+    "finaticV1PostWebhooksSubscriptionsSubscriptionIdRedeliveries": "createWebhookRedelivery",
+    "finaticV1GetWebhooksSubscriptionsSubscriptionIdRedeliveriesRedeliveryId": "getWebhookRedelivery",
 }
 METHODS = {"get", "put", "post", "delete", "patch", "head", "options"}
 
