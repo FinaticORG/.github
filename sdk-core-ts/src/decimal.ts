@@ -338,7 +338,9 @@ function write(value: unknown, key: string | undefined): string | undefined {
         : JSON.stringify(value);
     case 'number':
       // a float under a decimal field is its shortest round-trip digits in positional notation (0.1 -> 0.1)
-      return key !== undefined && isDecimalField(key) ? decimalFromNumber(value as number) : JSON.stringify(value);
+      return key !== undefined && isDecimalField(key)
+        ? decimalFromNumber(value as number)
+        : JSON.stringify(value);
     case 'boolean':
       return value ? 'true' : 'false';
     case 'bigint':
