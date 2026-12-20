@@ -8,11 +8,15 @@
 | `src/enum-coercion.ts` | case-insensitive enum value coercion |
 | `src/plain-object.ts` | class instances to plain objects |
 | `src/response-utils.ts` | unwrap an axios response |
+| `src/validation.ts` | zod `validateParamsWith(schema, params, config, createError)`, `numberSchema`, `stringSchema` |
+| `src/realtime/types.ts` | realtime status/error/ticket/socket types; the event-carrying ones are generic (`...Of<TEvent>`) |
+| `src/realtime/client.ts` | `RealtimeClientCore<TEvent, TEventType>`: the WebSocket client (reconnect, resume, dedupe, pacing) |
 
 ## How an SDK consumes it
 
 The package is **not published** (publishing to npm is a release decision, not part of the move). Each SDK keeps a
-byte-identical copy in `src/core/` and re-exports it from `src/utils/index.ts`, so its public API is unchanged:
+byte-identical copy in `src/core/` (`core_ts.py` copies `src/*.ts` except `index.ts`, plus one level of subdirectory,
+here `src/realtime/`) and re-exports it from its own files, so its public API is unchanged:
 
 ```
 python3 .github/sdk-tooling/core_ts.py sync  src/core    # copy sdk-core-ts/src/*.ts (not index.ts)
@@ -29,8 +33,43 @@ An npm dependency needs the package published first, and each SDK's `dist` must 
 `src/core/` with the dependency and delete `core_ts.py`; nothing else changes because the SDKs import through
 `src/core/index.ts` paths only.
 
-## What is not here yet, and why
+## Thin per-SDK adapters (what stays in each SDK)
 
-`validation.ts` imports each SDK's own `config` and `error-handling`; `logger.ts`, `error-handling.ts` and
-`realtime/client.ts` are near-identical but differ (HTTP client coupling, `status` accessor, ticket error
-handling). They move once those differences are reconciled; moving them as they are would change behaviour.
+What differs between the SDKs is injected, never branched on inside the core, and each SDK keeps its old surface:
+
+| Module | Core | SDK adapter (stays in the SDK) |
+| --- | --- | --- |
+| validation | `validateParamsWith(..., createError)`, schema helpers | `src/utils/validation.ts`: `validateParams(schema, params, config?: SdkConfig)` passes `(m) => new ValidationError(m)` (each SDK's own class) and re-exports `numberSchema`/`stringSchema` |
+| realtime types | generic types, `RealtimeError`, socket/ticket types | `src/realtime/types.ts`: binds `RealtimeEvent` / `RealtimeEventType` to the SDK's generated `FDXWebhookPayload` and re-exports the rest |
+| realtime client | `RealtimeClientCore` with `RealtimeClientHooks { ticketFailureStatus, noWebSocketMessage }` | `src/realtime/client.ts`: `class RealtimeClient extends RealtimeClientCore`. Client SDK: status from `FinaticError`/axios, message `No WebSocket implementation available`, `close()` stays non-public. Node SDK: status from `error.status ?? error.response.status`, the Node 22+/`ws` message, public `status` getter and public `close()` (which also drops every subscription) |
+
+`src/realtime/index.ts` is identical in both SDKs but re-exports the adapters' names, so it stays in the SDK.
+
+## What stays in the SDKs, and why
+
+Unifying these would change behaviour or the public API of one SDK, so they were left alone:
+
+- **`utils/logger.ts`.** Not near-identical: the Client SDK logger is a browser-safe `console` logger (reads `MODE`/`PROD`/`NODE_ENV`
+  through `globalThis`, emits its own pino-shaped JSON when `structuredLogging` is on, no dependencies). The Node logger is a
+  `pino` logger (optional `pino-pretty` transport in development, `process.env`). Only the `Logger`/`LogLevel` declarations
+  and the `getLogger(config?)` signature match. One implementation would either bundle pino into the browser SDK or drop pino
+  (and its output format and level handling) from the Node SDK, both observable changes. The shared types alone are a handful
+  of lines and would only change the module path in the exported declarations, so they were not worth a core file.
+- **`utils/error-handling.ts`.** The Client SDK's `FinaticError` extends axios' `AxiosError` (so `err instanceof AxiosError`,
+  `axios.isAxiosError(err)`, `err.response`, `err.config` keep working), has `field`/`category`/`traceId`/`details`/`retryAfter`
+  /`retryable`, `ParsedFinaticError.field/category`, `normalizeCategory`, `toFinaticError`, and `handleError` applies category
+  and trace-id defaults. The Node SDK's `FinaticError` extends `Error` with only `statusCode`/`requestId`/`originalError`/`finatic`,
+  its `handleError` has no defaults, and `FinaticApiError` lives in `helpers/errors`. Moving the Client version into Node would
+  make Node errors axios errors and change every `handleError` result; moving the Node version would delete public Client API.
+  The injected-class route does not help: the error classes *are* the public surface that differs. If the two SDKs ever agree on one
+  error model, move it then (the realtime and validation adapters already take the error type by injection).
+
+## Tests
+
+The core has no test runner of its own (`npm run check` is `tsc`, plus `sdk-tooling/tests/test_core_ts.py` for the sync tool).
+Behaviour is pinned in each SDK, next to the adapter that binds it: `tests/unit/validation-pin.test.ts`,
+`tests/unit/realtime-pin.test.ts` (the per-SDK differences), and the existing `realtime*.test.ts` / protocol-simulator suites.
+
+## Not done on purpose
+
+- `core_ts.py` has no npm package behind it yet (see "Why a copy"). When `@finatic/sdk-core` is published, `src/core/` becomes the dependency.
