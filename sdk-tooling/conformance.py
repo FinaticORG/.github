@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Shared SDK conformance vectors: copy them into an SDK repo and check the copy is byte-identical.
 
-  conformance.py sync  <dir>   copy sdk-conformance/*.json into <dir> (the SDK's test-resource dir)
-  conformance.py check <dir>   fail when <dir> differs from the pinned vectors (names, bytes)
+  conformance.py sync  <dir> [--client]   copy sdk-conformance/*.json into <dir> (the SDK's test-resource dir)
+  conformance.py check <dir> [--client]   fail when <dir> differs from the pinned vectors (names, bytes)
   conformance.py manifest      rewrite sdk-conformance/MANIFEST.sha256 (run after editing a vector)
 
 The vectors live once, in FinaticORG/.github `sdk-conformance/`; every SDK keeps a byte-identical copy
 (so its tests run offline) and CI proves the copy is current. Webhook signature vectors are owned by
-the webhook work (tests/fixtures/webhook-signature-fixtures.json) and are not part of this set.
+the sender (FinaticBackground) and copied unchanged as webhook-signature.json; only server SDKs verify
+webhooks, so `--client` leaves that file out of sync/check.
 """
 import hashlib
 import pathlib
@@ -17,7 +18,15 @@ import sys
 SRC = pathlib.Path(__file__).resolve().parent.parent / "sdk-conformance"
 
 
+SERVER_ONLY = {"webhook-signature.json"}
+CLIENT = False
+
+
 def vectors() -> list[pathlib.Path]:
+    return sorted(p for p in SRC.glob("*.json") if not (CLIENT and p.name in SERVER_ONLY))
+
+
+def all_vectors() -> list[pathlib.Path]:
     return sorted(SRC.glob("*.json"))
 
 
@@ -26,10 +35,14 @@ def digest(path: pathlib.Path) -> str:
 
 
 def manifest_text() -> str:
-    return "".join(f"{digest(p)}  {p.name}\n" for p in vectors())
+    return "".join(f"{digest(p)}  {p.name}\n" for p in all_vectors())
 
 
 def main(argv: list[str]) -> int:
+    global CLIENT
+    if "--client" in argv:
+        CLIENT = True
+        argv = [a for a in argv if a != "--client"]
     cmd = argv[1] if len(argv) > 1 else ""
     if cmd == "manifest":
         (SRC / "MANIFEST.sha256").write_text(manifest_text())

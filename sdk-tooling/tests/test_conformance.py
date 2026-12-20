@@ -11,6 +11,7 @@ import pytest
 TOOLING = Path(__file__).parents[1]
 VECTORS = TOOLING.parent / "sdk-conformance"
 NAMES = ["errors.json", "portal-url.json", "realtime.json", "retry.json"]
+SERVER_ONLY = ["webhook-signature.json"]
 
 
 def conformance(*args: str) -> subprocess.CompletedProcess:
@@ -29,7 +30,7 @@ def test_manifest_is_current() -> None:
 
 
 def test_every_vector_file_is_listed() -> None:
-    assert sorted(p.name for p in VECTORS.glob("*.json")) == NAMES
+    assert sorted(p.name for p in VECTORS.glob("*.json")) == sorted(NAMES + SERVER_ONLY)
 
 
 def test_sync_then_check_then_drift(tmp_path: Path) -> None:
@@ -43,3 +44,15 @@ def test_sync_then_check_then_drift(tmp_path: Path) -> None:
 def test_portal_cases_are_self_consistent() -> None:
     for case in json.loads((VECTORS / "portal-url.json").read_text())["cases"]:
         assert set(case["expect"]["params"]).isdisjoint(case["expect"].get("absent", [])), case["name"]
+
+
+def test_webhook_signature_vectors_parse() -> None:
+    data = json.loads((VECTORS / "webhook-signature.json").read_text())
+    assert data["schema"] == "webhook-signature-fixtures.v2" and data["fixtures"]
+
+
+def test_client_profile_skips_server_only_vectors(tmp_path: Path) -> None:
+    assert conformance("sync", str(tmp_path), "--client").returncode == 0
+    assert sorted(p.name for p in tmp_path.glob("*.json")) == NAMES
+    assert conformance("check", str(tmp_path), "--client").returncode == 0
+    assert conformance("check", str(tmp_path)).returncode == 1
