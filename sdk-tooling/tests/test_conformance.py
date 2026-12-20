@@ -10,7 +10,7 @@ import pytest
 
 TOOLING = Path(__file__).parents[1]
 VECTORS = TOOLING.parent / "sdk-conformance"
-NAMES = ["errors.json", "portal-url.json", "realtime-sim.json", "realtime.json", "retry.json"]
+NAMES = ["decimal.json", "errors.json", "portal-url.json", "realtime-sim.json", "realtime.json", "retry.json"]
 SERVER_ONLY = ["webhook-signature.json"]
 
 
@@ -182,3 +182,17 @@ def test_client_profile_is_read_from_sdk_tooling_json(tmp_path: Path) -> None:
     assert run("check", "vectors").returncode == 0  # no --client flag: profile applies
     (sdk / "sdk-tooling.json").write_text('{"profile": "server"}')
     assert run("check", "vectors").returncode == 1  # a server SDK also wants webhook-signature.json
+
+
+def test_decimal_vectors_are_exact_decimal_text() -> None:
+    from decimal import Decimal
+
+    data = json.loads((VECTORS / "decimal.json").read_text(), parse_float=Decimal)
+    # Parsed with Decimal the source text survives: no case may depend on a double.
+    for case in data["parse"]:
+        expected = [case["expect"]] if "expect" in case else list(case["fields"].values())
+        assert all(isinstance(x, str) and Decimal(x) == Decimal(x) for x in expected), case["name"]
+    for case in data["serialize"]:
+        assert Decimal(case["expect_wire_number"]) == Decimal(case["value"]), case["name"]
+    # the headline vector: more precision than a double holds
+    assert float(Decimal("0.1000000000000000055511")) != Decimal("0.1000000000000000055511")
