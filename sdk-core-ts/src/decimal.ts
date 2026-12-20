@@ -14,20 +14,89 @@ export type DecimalString = string;
 
 // DECIMAL_FIELDS:begin (one name per entry; scripts/decimal_spec.py in each SDK reads this block)
 const DECIMAL_FIELD_LIST = [
-  'accountValue', 'amount', 'annual', 'availableBalance', 'availableToWithdraw', 'averageBuyPrice',
-  'averageFillPrice', 'averageLoss', 'averagePnl', 'averageSellPrice', 'averageWin', 'balance',
-  'brokerCostBasis', 'brokerRealizedPnl', 'buyingPower', 'cash', 'cashBalance', 'closePriceAvg',
-  'closedQuantity', 'commission', 'computedRealizedPnl', 'contractMultiplier', 'convertedAmount',
-  'costBasis', 'costBasisWithCommission', 'currentBalance', 'currentPrice', 'difference',
-  'expectancy', 'fees', 'fillPrice', 'fillQuantity', 'fillsCostBasis', 'fillsQuantity',
-  'filledQuantity', 'grossPnl', 'grossPositionValue', 'grossRealizedPnl', 'heldQuantity',
-  'initialMargin', 'largestLoss', 'largestWin', 'latestValue', 'limitPrice', 'maintenanceMargin',
-  'marketValue', 'netExternalFlows', 'netLiquidationValue', 'netPnl', 'notional', 'observedTotalValue',
-  'openPrice', 'openQuantity', 'partialRealizedPnl', 'pendingBalance', 'perTrade', 'positionsValue',
-  'price', 'quantity', 'rate', 'realizedPnl', 'realizedProfitLoss', 'realizedProfitLossWithCommission',
-  'remainingQuantity', 'removedValue', 'stopPrice', 'strikePrice', 'tickSize', 'tickValue', 'total',
-  'totalCashValue', 'totalRealizedPnl', 'totalValue', 'transactionAmount', 'turnover',
-  'unattributedValue', 'units', 'orderQty', 'qty', 'trailAmount', 'unrealizedPl', 'unrealizedProfitLoss', 'value',
+  'accountValue',
+  'amount',
+  'annual',
+  'availableBalance',
+  'availableToWithdraw',
+  'averageBuyPrice',
+  'averageFillPrice',
+  'averageLoss',
+  'averagePnl',
+  'averageSellPrice',
+  'averageWin',
+  'balance',
+  'brokerCostBasis',
+  'brokerRealizedPnl',
+  'buyingPower',
+  'cash',
+  'cashBalance',
+  'closePriceAvg',
+  'closedQuantity',
+  'commission',
+  'computedRealizedPnl',
+  'contractMultiplier',
+  'convertedAmount',
+  'costBasis',
+  'costBasisWithCommission',
+  'currentBalance',
+  'currentPrice',
+  'difference',
+  'expectancy',
+  'fees',
+  'fillPrice',
+  'fillQuantity',
+  'fillsCostBasis',
+  'fillsQuantity',
+  'filledQuantity',
+  'grossPnl',
+  'grossPositionValue',
+  'grossRealizedPnl',
+  'heldQuantity',
+  'initialMargin',
+  'largestLoss',
+  'largestWin',
+  'latestValue',
+  'limitPrice',
+  'maintenanceMargin',
+  'marketValue',
+  'netExternalFlows',
+  'netLiquidationValue',
+  'netPnl',
+  'notional',
+  'observedTotalValue',
+  'openPrice',
+  'openQuantity',
+  'partialRealizedPnl',
+  'pendingBalance',
+  'perTrade',
+  'positionsValue',
+  'price',
+  'quantity',
+  'rate',
+  'realizedPnl',
+  'realizedProfitLoss',
+  'realizedProfitLossWithCommission',
+  'remainingQuantity',
+  'removedValue',
+  'stopPrice',
+  'strikePrice',
+  'tickSize',
+  'tickValue',
+  'total',
+  'totalCashValue',
+  'totalRealizedPnl',
+  'totalValue',
+  'transactionAmount',
+  'turnover',
+  'unattributedValue',
+  'units',
+  'orderQty',
+  'qty',
+  'trailAmount',
+  'unrealizedPl',
+  'unrealizedProfitLoss',
+  'value',
 ];
 // DECIMAL_FIELDS:end
 
@@ -121,7 +190,11 @@ class Reader {
     if (c === '[') return this.array(key);
     if (c === '"') return this.string();
     if (c === '-' || (c !== undefined && c >= '0' && c <= '9')) return this.number(key);
-    for (const [word, v] of [['true', true], ['false', false], ['null', null]] as const) {
+    for (const [word, v] of [
+      ['true', true],
+      ['false', false],
+      ['null', null],
+    ] as const) {
       if (this.s.startsWith(word, this.i)) {
         this.i += word.length;
         return v;
@@ -232,7 +305,11 @@ export function decimalWireText(value: string): string {
 }
 
 function write(value: unknown, key: string | undefined): string | undefined {
-  if (value !== null && typeof value === 'object' && typeof (value as { toJSON?: unknown }).toJSON === 'function') {
+  if (
+    value !== null &&
+    typeof value === 'object' &&
+    typeof (value as { toJSON?: unknown }).toJSON === 'function'
+  ) {
     value = (value as { toJSON(k: string): unknown }).toJSON(key ?? '');
   }
   switch (typeof value) {
