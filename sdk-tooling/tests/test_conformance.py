@@ -142,7 +142,7 @@ def test_simulator_speaks_the_protocol() -> None:
         assert opcode == 8 and int.from_bytes(data[:2], "big") == 1000
         report = json.loads(urllib.request.urlopen(f"{base}/report").read())
         assert report == {"ok": True, "done": True, "violations": [], "tickets_requested": 1, "sockets_opened": 1,
-                          "client_close_codes": [None]}
+                          "client_close_codes": [None], "reconnect_delays_ms": []}
     finally:
         proc.stdin.close()
         proc.wait(timeout=10)
