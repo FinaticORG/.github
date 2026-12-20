@@ -44,6 +44,7 @@ this file is a bug. Words MUST / SHOULD / MAY are used as in RFC 2119.
 
 | `type` | Fields | When |
 | --- | --- | --- |
+| `auth` | `ticket` | first frame after connect, section 2 |
 | `subscribe` | `requestId`, `subscriptionId`, `eventTypes?`, `accountIds?` | section 3 |
 | `unsubscribe` | `subscriptionId` | one of several subscriptions ends while the socket is open |
 | `ping` | | section 4 |
@@ -53,18 +54,21 @@ this file is a bug. Words MUST / SHOULD / MAY are used as in RFC 2119.
 
 1. The app's session calls `POST /api/v1/realtime/ticket` (SDK: `createRealtimeTicket` / `create_realtime_ticket`).
    The response is `{ticket, url, expiresAt}`; the ticket is valid for 30 seconds and for **one** connection.
-2. The client opens `url` with the ticket as the `ticket` query parameter: `url + (url contains "?" ? "&" : "?") +
-   "ticket=" + percentEncode(ticket)`.
+2. The client opens `url` (no ticket in it) and sends the ticket as its first frame, `{"type": "auth", "ticket":
+   "<ticket>"}`, so the ticket never reaches a proxy or access log. The older `ticket` query parameter
+   (`url + (url contains "?" ? "&" : "?") + "ticket=" + percentEncode(ticket)`) is still accepted by the server and the
+   simulator for one release; new client code sends the first frame.
 3. A client MUST request a **new ticket for every connection attempt** (first connect and every reconnect). A
    reused ticket is closed with 4401.
 4. The server accepts the WebSocket first and then closes with a code, so a client always sees the close code.
 5. The ticket may be long (signed JWTs are ~1 KB; the simulator tests 3000 characters) and contain characters that
-   need escaping: percent-encode every byte outside the unreserved set (`encodeURIComponent` / `quote(safe="")`
-   semantics, UTF-8), never leave `+`, `&`, `#`, `?`, `=` or a space raw.
+   need escaping. In the first frame it is a JSON string, sent exactly as issued. A client that still uses the query
+   parameter must percent-encode every byte outside the unreserved set (`encodeURIComponent` / `quote(safe="")`
+   semantics, UTF-8), never leaving `+`, `&`, `#`, `?`, `=` or a space raw.
 6. Ticket request failures: HTTP 400, 401, 403, 404, 422 are fatal (status `error`, no retry). Everything else
    (429, 5xx, network errors) is transient: back off (section 5) and ask again.
 
-No other authentication is sent on the socket.
+The `auth` frame is the only authentication sent on the socket.
 
 ## 3. Subscribe
 
