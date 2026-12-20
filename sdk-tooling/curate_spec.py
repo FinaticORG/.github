@@ -129,6 +129,12 @@ METHOD_NAMES = {
     "finaticV1PostWebhooksSubscriptions": "createWebhookSubscription",
     "finaticV1PatchWebhooksSubscriptionsSubscriptionId": "updateWebhookSubscription",
     "finaticV1PostWebhooksSubscriptionsSubscriptionIdRevoke": "revokeWebhookSubscription",
+    "finaticV1GetWebhooksSubscriptionsSubscriptionIdRedeliveries": "listWebhookRedeliveries",
+    "finaticV1PostWebhooksSubscriptionsSubscriptionIdRedeliveries": "createWebhookRedelivery",
+    "finaticV1GetWebhooksSubscriptionsSubscriptionIdRedeliveriesRedeliveryId": "getWebhookRedelivery",
+    "finaticV1PostWebhooksSubscriptionsSubscriptionIdResume": "resumeWebhookSubscription",
+    "finaticV1PostWebhooksSubscriptionsSubscriptionIdRotateSecret": "rotateWebhookSubscriptionSecret",
+    "finaticV1PostSessionsConnectLinks": "createConnectLink",
 }
 METHODS = {"get", "put", "post", "delete", "patch", "head", "options"}
 
