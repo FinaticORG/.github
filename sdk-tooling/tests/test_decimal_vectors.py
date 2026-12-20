@@ -38,3 +38,11 @@ def test_field_list_is_unique_and_covers_the_vector_fields() -> None:
     for case in VEC["parse"]:
         if "field" in case:
             assert case["field"].lower() in keys
+
+
+def test_ts_field_block_is_generated_from_the_vectors() -> None:
+    import subprocess
+    import sys
+
+    tool = Path(__file__).parents[1] / "decimal_fields.py"
+    assert subprocess.run([sys.executable, str(tool), "check"], capture_output=True, text=True).returncode == 0
