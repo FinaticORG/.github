@@ -27,7 +27,7 @@ const DECIMAL_FIELD_LIST = [
   'price', 'quantity', 'rate', 'realizedPnl', 'realizedProfitLoss', 'realizedProfitLossWithCommission',
   'remainingQuantity', 'removedValue', 'stopPrice', 'strikePrice', 'tickSize', 'tickValue', 'total',
   'totalCashValue', 'totalRealizedPnl', 'totalValue', 'transactionAmount', 'turnover',
-  'unattributedValue', 'units', 'unrealizedPl', 'unrealizedProfitLoss', 'value',
+  'unattributedValue', 'units', 'orderQty', 'qty', 'trailAmount', 'unrealizedPl', 'unrealizedProfitLoss', 'value',
 ];
 // DECIMAL_FIELDS:end
 
