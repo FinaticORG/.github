@@ -49,6 +49,7 @@ jobs:
             '''(^|/)(node_modules|build|dist|\.next|\.vercel|__pycache__|\.venv|venv|\.turbo|\.cache|coverage)(/|$)''',
             '''(^|/)\.env(\..+)?$''',
             '''(^|/)(tests?|testdata)(/|$)''',
+            '''(^|/)sdk-conformance/webhook-signature\.json$''',  # public HMAC test vectors shared by every SDK
             '''(^|/)docs(/|$)''',
             '''(^|/)(content|documentation)(/|$)''',
             '''env-variables-model\.ts$''',
