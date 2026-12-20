@@ -1,0 +1,73 @@
+name: SDK toolchain
+description: One place that knows how to install each language toolchain the Finatic SDK workflows need.
+
+inputs:
+  toolchain:
+    description: go | node | python | java | kotlin | dotnet | php | ruby | dart | swift | none
+    required: true
+  version:
+    description: Toolchain version (go 1.23, node 22, python 3.12, java 17, dotnet 8.0.x, php 8.3, ruby 3.3, dart 3.14.3)
+    required: false
+    default: ""
+  install:
+    description: Optional shell command run after the toolchain is installed (npm ci, uv pip install ...)
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v7
+      if: inputs.toolchain == 'go'
+      with:
+        cache: false
+        go-version: ${{ inputs.version }}
+    - uses: actions/setup-node@v7
+      if: inputs.toolchain == 'node'
+      with:
+        node-version: ${{ inputs.version }}
+        cache: npm
+    - uses: actions/setup-python@v7
+      if: inputs.toolchain == 'python'
+      with:
+        python-version: ${{ inputs.version }}
+    - uses: astral-sh/setup-uv@v7
+      if: inputs.toolchain == 'python'
+    - uses: actions/setup-java@v6
+      if: inputs.toolchain == 'java'
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.version }}
+        cache: maven
+    - uses: actions/setup-java@v6
+      if: inputs.toolchain == 'kotlin'
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.version }}
+    - uses: gradle/actions/setup-gradle@v5
+      if: inputs.toolchain == 'kotlin'
+    - uses: actions/setup-dotnet@v6
+      if: inputs.toolchain == 'dotnet'
+      with:
+        dotnet-version: ${{ inputs.version }}
+    - uses: shivammathur/setup-php@v2
+      if: inputs.toolchain == 'php'
+      with:
+        php-version: ${{ inputs.version }}
+        tools: composer:v2
+        coverage: none
+    - uses: ruby/setup-ruby@v1
+      if: inputs.toolchain == 'ruby'
+      with:
+        ruby-version: ${{ inputs.version }}
+        bundler-cache: true
+    - uses: dart-lang/setup-dart@v1
+      if: inputs.toolchain == 'dart'
+      with:
+        sdk: ${{ inputs.version }}
+    - name: Install dependencies
+      if: inputs.install != ''
+      shell: bash
+      env:
+        INSTALL: ${{ inputs.install }}
+      run: bash -euo pipefail -c "$INSTALL"

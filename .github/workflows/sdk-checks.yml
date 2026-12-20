@@ -1,0 +1,56 @@
+name: SDK checks (reusable)
+
+# Cheap offline hygiene gates for every SDK PR (no Docker, no secrets):
+#  1. every sdk-tooling pin in the repo's workflows is the same full sha and equals tooling_ref
+#  2. the single version source and all its mirrors agree (`version check`)
+#  3. spec/curated is what the pinned curate_spec.py produces from the pinned spec
+# The generated tree itself is checked by the SDK's own ci.yml drift job (needs Docker).
+
+on:
+  workflow_call:
+    inputs:
+      tooling_ref:
+        description: Full sha of FinaticORG/.github that holds sdk-tooling (must equal the caller's `uses:` sha)
+        type: string
+        required: true
+      core_ts_dir:
+        description: Optional (TypeScript SDKs). The SDK's copy of the shared TypeScript core (relative path); checked byte-identical
+        type: string
+        required: false
+        default: ''
+      conformance_dir:
+        description: Optional. The SDK's copy of the shared conformance vectors (relative path); checked byte-identical
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    env:
+      SDK_TOOLING_DIR: ${{ github.workspace }}/.sdk-tooling/sdk-tooling
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: FinaticORG/.github
+          ref: ${{ inputs.tooling_ref }}
+          path: .sdk-tooling
+          persist-credentials: false
+      - name: Tooling pins agree
+        run: python3 "$SDK_TOOLING_DIR/check_pin.py" --expect "${{ inputs.tooling_ref }}"
+      - name: Version source and mirrors agree
+        run: scripts/tooling.sh version check
+      - name: Curated spec is reproducible
+        run: scripts/tooling.sh curate_spec --check
+      - name: Conformance vectors are current
+        if: ${{ inputs.conformance_dir != '' }}
+        run: python3 "$SDK_TOOLING_DIR/conformance.py" check "${{ inputs.conformance_dir }}"
+      - name: Shared TypeScript core is current
+        if: ${{ inputs.core_ts_dir != '' }}
+        run: python3 "$SDK_TOOLING_DIR/core_ts.py" check "${{ inputs.core_ts_dir }}"
