@@ -1,0 +1,175 @@
+asyncapi: 3.0.0
+info:
+  title: Finatic realtime stream
+  version: 1.0.0
+  description: |
+    Wire protocol of the Finatic realtime service (`wss://realtime.finatic.dev/v1/stream`), as the SDKs' realtime
+    clients use it. This file describes the frames; `realtime-protocol.md` (same folder) is the full specification
+    including the client behaviour (heartbeat, reconnect, resume, dedupe) that a message schema cannot express.
+    The simulator `realtime_sim.py` and the scenarios in `realtime-sim.json` are the executable form of both.
+    Frames are JSON text frames. Binary frames are not used. Field names are camelCase.
+servers:
+  production:
+    host: realtime.finatic.dev
+    protocol: wss
+    description: The ticket goes in the `ticket` query parameter (`?ticket=<jwt>`); it is single use.
+channels:
+  stream:
+    address: /v1/stream
+    messages:
+      ready: {$ref: '#/components/messages/ready'}
+      event: {$ref: '#/components/messages/event'}
+      pong: {$ref: '#/components/messages/pong'}
+      ack: {$ref: '#/components/messages/ack'}
+      resumed: {$ref: '#/components/messages/resumed'}
+      resumeGap: {$ref: '#/components/messages/resumeGap'}
+      error: {$ref: '#/components/messages/error'}
+      subscribe: {$ref: '#/components/messages/subscribe'}
+      unsubscribe: {$ref: '#/components/messages/unsubscribe'}
+      ping: {$ref: '#/components/messages/ping'}
+      resume: {$ref: '#/components/messages/resume'}
+operations:
+  receiveFromServer:
+    action: receive
+    channel: {$ref: '#/channels/stream'}
+    messages:
+      - $ref: '#/channels/stream/messages/ready'
+      - $ref: '#/channels/stream/messages/event'
+      - $ref: '#/channels/stream/messages/pong'
+      - $ref: '#/channels/stream/messages/ack'
+      - $ref: '#/channels/stream/messages/resumed'
+      - $ref: '#/channels/stream/messages/resumeGap'
+      - $ref: '#/channels/stream/messages/error'
+  sendToServer:
+    action: send
+    channel: {$ref: '#/channels/stream'}
+    messages:
+      - $ref: '#/channels/stream/messages/subscribe'
+      - $ref: '#/channels/stream/messages/unsubscribe'
+      - $ref: '#/channels/stream/messages/ping'
+      - $ref: '#/channels/stream/messages/resume'
+components:
+  messages:
+    ready:
+      summary: First frame on every connection, once the ticket is accepted.
+      payload:
+        type: object
+        required: [type, heartbeatSeconds, latestSequence]
+        properties:
+          type: {const: ready}
+          connectionId: {type: string}
+          environment: {type: string}
+          heartbeatSeconds:
+            type: number
+            exclusiveMinimum: 0
+            description: Ping interval for the client. Production sends 30. Fractions are allowed (the simulator uses 0.1).
+          latestSequence: {type: integer, minimum: 0, description: The newest sequence in the user's stream when the socket opened.}
+          accountIds: {type: array, items: {type: string}}
+          limits:
+            type: object
+            properties:
+              maxSubscriptions: {type: integer}
+              maxMessageBytes: {type: integer}
+              maxMessagesPerSecond: {type: integer}
+    event:
+      summary: One webhook-shaped event for one subscription.
+      payload:
+        type: object
+        required: [type, sequence, subscriptionId, event]
+        properties:
+          type: {const: event}
+          sequence: {type: integer, minimum: 0, description: Strictly increasing per user stream, with gaps.}
+          subscriptionId: {type: string, description: The first matching subscription of the connection.}
+          event:
+            type: object
+            required: [eventId]
+            description: The exact webhook body (`schemaVersion` v1).
+            properties:
+              eventId: {type: string}
+              eventType: {type: string}
+    pong:
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type: {const: pong}
+          requestId: {type: string}
+    ack:
+      summary: Confirms a subscribe or unsubscribe. Clients ignore it.
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type: {const: ack}
+          requestId: {type: string}
+          subscriptionId: {type: string}
+    resumed:
+      summary: Replay after a resume finished. Clients ignore it.
+      payload:
+        type: object
+        required: [type, replayed, latestSequence]
+        properties:
+          type: {const: resumed}
+          requestId: {type: string}
+          replayed: {type: integer, minimum: 0}
+          latestSequence: {type: integer, minimum: 0}
+    resumeGap:
+      summary: The server cannot replay everything after `fromSequence`.
+      payload:
+        type: object
+        required: [type, fromSequence, earliestSequence, latestSequence, action]
+        properties:
+          type: {const: resume_gap}
+          requestId: {type: string}
+          fromSequence: {type: integer, minimum: 0}
+          earliestSequence:
+            type: [integer, 'null']
+            minimum: 0
+            description: Oldest buffered sequence; null when nothing is buffered.
+          latestSequence: {type: integer, minimum: 0}
+          action: {const: refresh_via_rest}
+    error:
+      payload:
+        type: object
+        required: [type, code]
+        properties:
+          type: {const: error}
+          code:
+            type: string
+            description: invalid_subscription, subscription_limit, rate_limited, unknown_message, resume_already_used, invalid_resume. New codes may appear.
+          message: {type: string}
+          requestId: {type: string, description: The requestId of the client frame that failed, when it had one.}
+    subscribe:
+      payload:
+        type: object
+        required: [type, subscriptionId]
+        properties:
+          type: {const: subscribe}
+          requestId: {type: string}
+          subscriptionId: {type: string, minLength: 1, maxLength: 64, description: 'Chosen by the client; SDKs use "s1", "s2", ...'}
+          eventTypes: {type: array, items: {type: string}, description: Omitted = all event types.}
+          accountIds: {type: array, items: {type: string}, description: Omitted = all granted accounts.}
+    unsubscribe:
+      payload:
+        type: object
+        required: [type, subscriptionId]
+        properties:
+          type: {const: unsubscribe}
+          requestId: {type: string}
+          subscriptionId: {type: string}
+    ping:
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type: {const: ping}
+          requestId: {type: string}
+    resume:
+      summary: Replay events after `fromSequence`. Once per connection.
+      payload:
+        type: object
+        required: [type, fromSequence]
+        properties:
+          type: {const: resume}
+          requestId: {type: string}
+          fromSequence: {type: integer, minimum: 0}
