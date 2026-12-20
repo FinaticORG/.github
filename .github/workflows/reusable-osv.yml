@@ -19,9 +19,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Install OSV-Scanner
+      - name: Install OSV-Scanner (pinned, checksum verified)
+        env:
+          # sha256 of osv-scanner_linux_amd64 v2.0.3 from the release SHA256SUMS file
+          OSV_SHA256: "9acf365f60abd1c8cefeea4db897b0a6afdfe1e1f56776f634bc7bce64be5149"
         run: |
           curl -fsSL https://github.com/google/osv-scanner/releases/download/v2.0.3/osv-scanner_linux_amd64 -o osv-scanner
+          echo "${OSV_SHA256}  osv-scanner" | sha256sum -c -
           chmod +x osv-scanner
           sudo mv osv-scanner /usr/local/bin/osv-scanner
 
