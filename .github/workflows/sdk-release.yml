@@ -1,0 +1,180 @@
+name: SDK release (reusable)
+
+# Step 2 of the one release flow (see sdk-tooling/README.md). Called from the SDK's
+# tag-triggered release.yml. Verifies the tag, runs the language's tests, builds the
+# release artifacts, creates the GitHub release from the CHANGELOG entry and opens
+# the develop version-sync PR.
+#
+# Registry publishing is NOT here on purpose: npm / PyPI / NuGet / RubyGems / pub.dev
+# trusted publishing binds to the caller's workflow file name and the registry
+# credentials differ per language, so each SDK keeps a small `publish` job in its own
+# release.yml (`needs: release`, downloading the `release-artifacts` artifact).
+
+on:
+  workflow_call:
+    inputs:
+      tooling_ref:
+        description: Full sha of FinaticORG/.github that holds sdk-tooling (must equal the caller's `uses:` sha)
+        type: string
+        required: true
+      toolchain:
+        type: string
+        required: true
+      toolchain_version:
+        type: string
+        default: ""
+      install_cmd:
+        type: string
+        default: ""
+      verify_cmd:
+        description: Extra tag/version checks beyond `version check` (e.g. pom.xml vs tag)
+        type: string
+        default: ""
+      test_cmd:
+        description: Tests / quality gate that must pass before the release is created
+        type: string
+        required: true
+      build_cmd:
+        description: Build release artifacts (pack, gem build, mvn package ...). Empty = none
+        type: string
+        default: ""
+      artifact_paths:
+        description: Newline-separated globs of built artifacts to attach to the GitHub release and keep for the publish job
+        type: string
+        default: ""
+      regenerate_cmd:
+        description: Used for the develop sync PR when the generated tree embeds the version
+        type: string
+        default: scripts/generate.sh
+      tag_prefix:
+        type: string
+        default: v
+      main_branch:
+        type: string
+        default: main
+      develop_branch:
+        type: string
+        default: develop
+    outputs:
+      version:
+        value: ${{ jobs.release.outputs.version }}
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      TAG: ${{ github.ref_name }}
+      SDK_TOOLING_DIR: ${{ github.workspace }}/.sdk-tooling/sdk-tooling
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          repository: FinaticORG/.github
+          ref: ${{ inputs.tooling_ref }}
+          path: .sdk-tooling
+          persist-credentials: false
+      - name: Tooling pin is consistent
+        run: |
+          echo ".sdk-tooling/" >> .git/info/exclude
+          python3 "$SDK_TOOLING_DIR/check_pin.py" --expect "${{ inputs.tooling_ref }}"
+      - uses: ./.sdk-tooling/sdk-tooling/actions/setup
+        with:
+          toolchain: ${{ inputs.toolchain }}
+          version: ${{ inputs.toolchain_version }}
+          install: ${{ inputs.install_cmd }}
+      - name: Verify tag
+        id: version
+        env:
+          TAG_PREFIX: ${{ inputs.tag_prefix }}
+          MAIN: ${{ inputs.main_branch }}
+          VERIFY: ${{ inputs.verify_cmd }}
+        run: |
+          VERSION="${TAG#"$TAG_PREFIX"}"
+          CURRENT=$(scripts/tooling.sh version get)
+          if [ "$VERSION" != "$CURRENT" ]; then
+            echo "::error::Tag $TAG does not match the SDK version ($CURRENT). Run Prepare release first."
+            exit 1
+          fi
+          scripts/tooling.sh version check
+          if ! git branch -r --contains "$GITHUB_SHA" | grep -qx "  origin/$MAIN"; then
+            echo "::error::$TAG is not on $MAIN."
+            exit 1
+          fi
+          if [ -n "$VERIFY" ]; then bash -euo pipefail -c "$VERIFY"; fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          scripts/tooling.sh changelog_entry "$VERSION" > "$RUNNER_TEMP/notes.md"
+      - name: Test
+        env:
+          TEST_CMD: ${{ inputs.test_cmd }}
+        run: bash -euo pipefail -c "$TEST_CMD"
+      - name: Build release artifacts
+        if: inputs.build_cmd != ''
+        env:
+          BUILD_CMD: ${{ inputs.build_cmd }}
+        run: bash -euo pipefail -c "$BUILD_CMD"
+      - name: Keep artifacts for the publish job
+        if: inputs.artifact_paths != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-artifacts
+          path: ${{ inputs.artifact_paths }}
+          if-no-files-found: error
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_PATHS: ${{ inputs.artifact_paths }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists."
+          else
+            assets=()
+            while IFS= read -r glob; do
+              [ -n "$glob" ] || continue
+              for f in $glob; do assets+=("$f"); done
+            done <<< "$ARTIFACT_PATHS"
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" "${assets[@]}"
+          fi
+      - name: Open develop version sync pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG_PREFIX: ${{ inputs.tag_prefix }}
+          REGENERATE: ${{ inputs.regenerate_cmd }}
+          DEVELOP: ${{ inputs.develop_branch }}
+        run: |
+          BRANCH="chore/release-${TAG_PREFIX}${VERSION}-develop"
+          cp CHANGELOG.md "$RUNNER_TEMP/released-CHANGELOG.md"
+          git fetch origin "$DEVELOP"
+          git checkout -f -B "$BRANCH" "origin/$DEVELOP"
+          # Build outputs from the release job (artifacts/, vendor/, *.gem ...) are untracked: remember
+          # them so only files created by the version bump / regeneration are committed.
+          git ls-files --others --exclude-standard | sort > "$RUNNER_TEMP/untracked-before"
+          scripts/tooling.sh version set "$VERSION"
+          if [ -n "$REGENERATE" ]; then bash -euo pipefail -c "$REGENERATE" >/dev/null; fi
+          scripts/tooling.sh release_changelog --version "$VERSION" --sync-from "$RUNNER_TEMP/released-CHANGELOG.md"
+          git add -u
+          git ls-files --others --exclude-standard | sort | comm -13 "$RUNNER_TEMP/untracked-before" - | xargs -r -d '\n' git add --
+          if git diff --cached --quiet; then
+            echo "$DEVELOP already carries ${TAG_PREFIX}${VERSION}."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(release): sync ${TAG_PREFIX}${VERSION} to $DEVELOP"
+          git push --force origin "HEAD:${BRANCH}"
+          owner="${GITHUB_REPOSITORY%%/*}"
+          open=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$owner:$BRANCH" --jq 'length')
+          if [ "$open" = "0" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/pulls" -X POST \
+              -f title="chore(release): sync ${TAG_PREFIX}${VERSION} to $DEVELOP" -f head="$BRANCH" -f base="$DEVELOP" \
+              -f body="${TAG_PREFIX}${VERSION} was released from main; this sets the version (source + mirrors) on $DEVELOP and copies the released CHANGELOG entry." \
+              || echo "::warning::Could not open the develop version sync PR (Actions may not be allowed to create PRs)."
+          fi

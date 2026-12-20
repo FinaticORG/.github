@@ -1,12 +1,22 @@
 name: Security
 
+# Cost controls:
+# - PR / main / schedule: actionlint + gitleaks only
+# - PR cheap jobs run for Dependabot; heavy jobs still skip Dependabot
+# - cancel superseded runs on the same ref
+# - no push to develop/staging (avoids merge double-runs)
+
 on:
   pull_request:
   push:
-    branches: [develop, staging, main]
+    branches: [main]
   schedule:
     - cron: "0 6 * * 1"
   workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

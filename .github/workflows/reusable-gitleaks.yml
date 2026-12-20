@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: ${{ inputs.scan-mode == 'git' && 0 || 1 }}
 
@@ -48,7 +48,7 @@ jobs:
             '''gitleaks-ci\.toml''',
             '''(^|/)(node_modules|build|dist|\.next|\.vercel|__pycache__|\.venv|venv|\.turbo|\.cache|coverage)(/|$)''',
             '''(^|/)\.env(\..+)?$''',
-            '''(^|/)tests?(/|$)''',
+            '''(^|/)(tests?|testdata)(/|$)''',
             '''(^|/)docs(/|$)''',
             '''(^|/)(content|documentation)(/|$)''',
             '''env-variables-model\.ts$''',
