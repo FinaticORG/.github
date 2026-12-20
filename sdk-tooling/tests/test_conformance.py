@@ -167,3 +167,18 @@ def test_simulator_flags_a_client_that_breaks_the_protocol() -> None:
     finally:
         proc.stdin.close()
         proc.wait(timeout=10)
+
+
+def test_client_profile_is_read_from_sdk_tooling_json(tmp_path: Path) -> None:
+    """CI runs `conformance.py check <dir>` from the SDK repo root without --client; the repo's profile decides."""
+    sdk = tmp_path / "sdk"
+    sdk.mkdir()
+    (sdk / "sdk-tooling.json").write_text('{"profile": "client"}')
+
+    def run(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(TOOLING / "conformance.py"), *args], capture_output=True, text=True, cwd=sdk)
+
+    assert run("sync", "vectors", "--client").returncode == 0
+    assert run("check", "vectors").returncode == 0  # no --client flag: profile applies
+    (sdk / "sdk-tooling.json").write_text('{"profile": "server"}')
+    assert run("check", "vectors").returncode == 1  # a server SDK also wants webhook-signature.json

@@ -26,3 +26,15 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install pytest
       - run: python -m pytest -q sdk-tooling/tests
+
+  sdk-core-ts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20.x
+      - run: npm install --no-save --no-package-lock typescript@5
+        working-directory: sdk-core-ts
+      - run: npx tsc --noEmit -p tsconfig.json
+        working-directory: sdk-core-ts

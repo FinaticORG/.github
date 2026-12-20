@@ -11,6 +11,7 @@ the sender (FinaticBackground) and copied unchanged as webhook-signature.json; o
 webhooks, so `--client` leaves that file out of sync/check.
 """
 import hashlib
+import json
 import pathlib
 import shutil
 import sys
@@ -40,11 +41,21 @@ def manifest_text() -> str:
     return "".join(f"{digest(p)}  {p.name}\n" for p in all_vectors())
 
 
+def _repo_profile() -> str:
+    """`profile` from ./sdk-tooling.json (CI runs from the SDK repo root), or ''."""
+    try:
+        return json.loads(pathlib.Path("sdk-tooling.json").read_text()).get("profile", "")
+    except (OSError, ValueError):
+        return ""
+
+
 def main(argv: list[str]) -> int:
     global CLIENT
     if "--client" in argv:
         CLIENT = True
         argv = [a for a in argv if a != "--client"]
+    if not CLIENT and _repo_profile() == "client":
+        CLIENT = True  # the SDK's sdk-tooling.json says it is a client SDK: no server-only vectors
     cmd = argv[1] if len(argv) > 1 else ""
     if cmd == "manifest":
         (SRC / "MANIFEST.sha256").write_text(manifest_text())
