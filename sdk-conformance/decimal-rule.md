@@ -34,12 +34,39 @@ paths (webhook and realtime event maps, `JSONValue`, untyped rows) change.
 3. Equality is by decimal value (`1.50` equals `1.5`). Scale is not part of the contract.
 4. Writing: build the body from the decimal type; emit its exact digits as a JSON number (or a string where the
    endpoint takes one). Examples and READMEs show prices as decimals/strings, never `0.1 + 0.2`.
-5. Never lossy-convert for convenience (`double`, `float64`, `Number`, `num`, `Float`). If a language forces it
-   for a helper, name the helper `...AsDouble` and do not use it on the wire.
-6. This is a public type change in every SDK: mark it BREAKING in the CHANGELOG.
+5. Floats are accepted on input, for compatibility, and converted by the rule below. Order inputs accept the
+   language's decimal type, a decimal string, or a native float/double. Nothing else lossy is allowed: no
+   response field is typed as a float, and a float is never put on the wire through the language's default float
+   serialization. A helper that returns a double for convenience is named `...AsDouble` and is never used on the wire.
+6. A public type change (response field number -> decimal type) is BREAKING: say so in that SDK's CHANGELOG.
+   Accepting a float on input is compatible and is not marked as breaking.
+
+## Floats (input compatibility)
+
+Every SDK handles a native float/double the same way, so callers that already pass `0.1` keep working:
+
+- A float is converted with its **shortest round-trip representation**, the fewest digits that parse back to the
+  same double (`0.1` -> `0.1`; `0.1 + 0.2` -> `0.30000000000000004`). Never its binary expansion
+  (`0.1000000000000000055511...`), and never a fixed precision such as `%.2f`.
+- The digits are written in plain positional notation: no exponent (`1e-7` -> `0.0000001`, `1e21` ->
+  `1000000000000000000000`) and no trailing `.0` (`5.0` -> `5`, `-0.0` -> `0`).
+- The result is sent as an exact JSON number literal, like a decimal value (or as a string where the endpoint takes one).
+- `NaN` and `Infinity` are rejected with the SDK's validation error and never sent.
+- Shortest digits per language: Python `repr(float)` into `Decimal`; Java/Kotlin `BigDecimal(Double.toString(d))`
+  (never `new BigDecimal(double)`); .NET `decimal.Parse(d.ToString("R"))`; Swift `Decimal(string: "\(d)")` (never
+  `Decimal(d)`); Go `strconv.FormatFloat(f, 'f', -1, 64)`; Ruby `BigDecimal(f.to_s)`; PHP `json_encode`/`var_export`
+  under `serialize_precision = -1`; Node `String(n)` expanded to positional notation; Dart `n.toString()` expanded.
+- Response fields never use floats; this applies to order and other request inputs.
+
+## Shared field list
+
+The decimal field names live once, in `decimal.json` `fields`. `sdk-core-ts/src/decimal.ts` carries a block generated
+from it (`sdk-tooling/decimal_fields.py sync`; CI runs `check`); other SDKs read the vendored `decimal.json`.
+Adding a name means editing `decimal.json` and running the sync.
 
 ## Testing
 
 Every SDK loads `decimal.json` and, for each `parse` case, decodes `json` through its real decode path (REST model
 where the field exists, plus webhook and realtime event decode) and compares `expect`; for each `serialize` case
-it builds a request body from the decimal and checks the wire text. A vector an SDK fails is a bug in the SDK.
+it builds a request body from the decimal and checks the wire text. For each `serialize_float` case it passes the
+native double that `double` parses to and checks the same wire text; each `serialize_float_reject` value must be refused. A vector an SDK fails is a bug in the SDK.
