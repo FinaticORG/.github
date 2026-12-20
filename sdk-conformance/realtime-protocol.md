@@ -17,8 +17,13 @@ this file is a bug. Words MUST / SHOULD / MAY are used as in RFC 2119.
 
 - WebSocket text frames, one JSON object per frame, UTF-8, camelCase fields. The server sends no binary frames and
   closes a connection that sends one (4400).
-- The client MUST NOT send a frame over `maxMessageBytes` (4096) or more than `maxMessagesPerSecond` (10) frames in
-  one second; the server answers an excess frame with `error: rate_limited` and drops it.
+- The client MUST NOT send a frame over `maxMessageBytes` (4096), and MUST NOT send more than
+  `ready.limits.maxMessagesPerSecond` frames (10 when `ready` carries no limit) in any one-second window; the server
+  answers an excess frame with `error: rate_limited` and drops it (so a dropped `subscribe` or `resume` is lost).
+  **Pacing:** every client frame (`subscribe`, `unsubscribe`, `ping`, `resume`) goes through one in-order queue; a
+  frame is sent at once when the last `limit` sends are more than 1 second (plus a 50 ms margin) old, else it waits.
+  The history is per socket and is dropped with the socket. A burst such as "resubscribe 12 subscriptions, then
+  resume" therefore takes about 1.3 s instead of losing frames.
 - A client MUST ignore any frame it cannot parse and any `type` it does not know (new frame types are additive).
   It MUST also ignore **whole** a known frame that is malformed (section 8); a malformed frame never throws out of
   the client, never moves the resume position and never produces an error callback.
@@ -32,7 +37,7 @@ this file is a bug. Words MUST / SHOULD / MAY are used as in RFC 2119.
 | `pong` | `requestId?` | reset the missed-pong counter |
 | `ack` | `requestId?`, `subscriptionId` | ignore |
 | `resumed` | `replayed`, `latestSequence` | ignore |
-| `resume_gap` | `fromSequence`, `earliestSequence` (int or `null`), `latestSequence`, `action: "refresh_via_rest"` | section 5 |
+| `resume_gap` | `fromSequence`, `earliestSequence` (**integer or `null`**: SDK types are nullable), `latestSequence`, `action: "refresh_via_rest"` | section 5 |
 | `error` | `code`, `message`, `requestId?` | section 7 |
 
 ### Client to server
@@ -53,7 +58,10 @@ this file is a bug. Words MUST / SHOULD / MAY are used as in RFC 2119.
 3. A client MUST request a **new ticket for every connection attempt** (first connect and every reconnect). A
    reused ticket is closed with 4401.
 4. The server accepts the WebSocket first and then closes with a code, so a client always sees the close code.
-5. Ticket request failures: HTTP 400, 401, 403, 404, 422 are fatal (status `error`, no retry). Everything else
+5. The ticket may be long (signed JWTs are ~1 KB; the simulator tests 3000 characters) and contain characters that
+   need escaping: percent-encode every byte outside the unreserved set (`encodeURIComponent` / `quote(safe="")`
+   semantics, UTF-8), never leave `+`, `&`, `#`, `?`, `=` or a space raw.
+6. Ticket request failures: HTTP 400, 401, 403, 404, 422 are fatal (status `error`, no retry). Everything else
    (429, 5xx, network errors) is transient: back off (section 5) and ask again.
 
 No other authentication is sent on the socket.
@@ -94,7 +102,10 @@ Close handling (`realtime.json` `close_codes` is the table; these are the rules)
 | anything else (1001, 1006 no close frame, 1011, 4429 cap, 4503 slow consumer, ...) | reconnect with backoff |
 
 - Backoff: attempt `n` (0 first) waits `random() * min(30000, 500 * 2^n)` ms (full jitter; `realtime.json`
-  `backoff_ceiling_ms`). The counter resets on `ready`, and on a fatal error.
+  `backoff_ceiling_ms`). The counter resets on `ready`, and on a fatal error. "Reconnect now" (4401/4410 at attempt
+  0) waits 0 ms: the simulator measures the gap between the end of one socket and the next accept and asserts an
+  upper bound (250 ms for reconnect-now; 800 ms for the first backoff). The jitter's lower bound is random and is
+  not asserted.
 - Status during a reconnect is `reconnecting`; the first connection is `connecting`.
 - **Position.** The client keeps `lastSequence`: set from the first `ready.latestSequence`, raised to the highest
   `event.sequence` it sees (even for events it does not deliver, e.g. an unknown subscription id), and raised to
