@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Shared SDK conformance vectors: copy them into an SDK repo and check the copy is byte-identical.
 
-  conformance.py sync  <dir> [--client]   copy sdk-conformance/*.json into <dir> (the SDK's test-resource dir)
+  conformance.py sync  <dir> [--client]   copy sdk-conformance/*.json and realtime_sim.py into <dir> (the SDK's test-resource dir)
   conformance.py check <dir> [--client]   fail when <dir> differs from the pinned vectors (names, bytes)
   conformance.py manifest      rewrite sdk-conformance/MANIFEST.sha256 (run after editing a vector)
 
@@ -22,12 +22,14 @@ SERVER_ONLY = {"webhook-signature.json"}
 CLIENT = False
 
 
-def vectors() -> list[pathlib.Path]:
-    return sorted(p for p in SRC.glob("*.json") if not (CLIENT and p.name in SERVER_ONLY))
-
-
+# Files an SDK vendors: the JSON vectors and scenarios, plus the realtime protocol simulator (stdlib Python)
+# its realtime tests spawn. The specs (*.md, *.asyncapi.yaml) stay here and are not copied.
 def all_vectors() -> list[pathlib.Path]:
-    return sorted(SRC.glob("*.json"))
+    return sorted([*SRC.glob("*.json"), *SRC.glob("realtime_sim.py")])
+
+
+def vectors() -> list[pathlib.Path]:
+    return [p for p in all_vectors() if not (CLIENT and p.name in SERVER_ONLY)]
 
 
 def digest(path: pathlib.Path) -> str:
@@ -64,7 +66,7 @@ def main(argv: list[str]) -> int:
         q = dest / p.name
         if not q.is_file() or q.read_bytes() != p.read_bytes():
             bad.append(p.name)
-    extra = sorted(q.name for q in dest.glob("*.json") if q.name not in {p.name for p in vectors()}) if dest.is_dir() else []
+    extra = sorted(q.name for q in [*dest.glob("*.json"), *dest.glob("realtime_sim.py")] if q.name not in {p.name for p in vectors()}) if dest.is_dir() else []
     if bad or extra:
         print(f"{dest}: out of date: {', '.join(bad) or '-'}; unknown files: {', '.join(extra) or '-'}\n"
               f"run: .github/sdk-tooling/conformance.py sync {dest}", file=sys.stderr)
