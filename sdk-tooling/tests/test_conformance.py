@@ -10,7 +10,7 @@ import pytest
 
 TOOLING = Path(__file__).parents[1]
 VECTORS = TOOLING.parent / "sdk-conformance"
-NAMES = ["decimal.json", "errors.json", "portal-url.json", "realtime-sim.json", "realtime.json", "retry.json"]
+NAMES = ["decimal.json", "errors.json", "pagination.json", "portal-url.json", "realtime-sim.json", "realtime.json", "retry.json"]
 SERVER_ONLY = ["webhook-signature.json"]
 
 
