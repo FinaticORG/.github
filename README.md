@@ -2,6 +2,8 @@
 
 Canonical Dependabot templates and reusable security workflows for FinaticORG repositories.
 
+Overview of this repo and the shared SDK facts: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Dependabot templates
 
 Copy from `dependabot-templates/` into each repo’s `.github/dependabot.yml`:

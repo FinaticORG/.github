@@ -26,12 +26,12 @@ permissions:
 
 jobs:
   actionlint:
-    uses: FinaticORG/.github/.github/workflows/reusable-actionlint.yml@fcce576d3e8ae967f8d05a6bd4020d245c79963c # .github main, 2026-12-20
+    uses: FinaticORG/.github/.github/workflows/reusable-actionlint.yml@9b4ce4ed702142045d66d2d06cdca9330f4f56a9 # .github main, 2026-12-20
     with:
       strict: true
 
   gitleaks:
-    uses: FinaticORG/.github/.github/workflows/reusable-gitleaks.yml@fcce576d3e8ae967f8d05a6bd4020d245c79963c # .github main, 2026-12-20
+    uses: FinaticORG/.github/.github/workflows/reusable-gitleaks.yml@9b4ce4ed702142045d66d2d06cdca9330f4f56a9 # .github main, 2026-12-20
     with:
       strict: true
       scan-mode: no-git
@@ -40,7 +40,7 @@ jobs:
     if: >-
       github.actor != 'dependabot[bot]' &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    uses: FinaticORG/.github/.github/workflows/reusable-osv.yml@fcce576d3e8ae967f8d05a6bd4020d245c79963c # .github main, 2026-12-20
+    uses: FinaticORG/.github/.github/workflows/reusable-osv.yml@9b4ce4ed702142045d66d2d06cdca9330f4f56a9 # .github main, 2026-12-20
     with:
       strict: true
 
@@ -48,7 +48,7 @@ jobs:
     if: >-
       inputs.licenses == 'npm' && github.actor != 'dependabot[bot]' &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    uses: FinaticORG/.github/.github/workflows/reusable-licenses-npm.yml@fcce576d3e8ae967f8d05a6bd4020d245c79963c # .github main, 2026-12-20
+    uses: FinaticORG/.github/.github/workflows/reusable-licenses-npm.yml@9b4ce4ed702142045d66d2d06cdca9330f4f56a9 # .github main, 2026-12-20
     with:
       strict: true
 
@@ -56,7 +56,7 @@ jobs:
     if: >-
       inputs.licenses == 'pip' && github.actor != 'dependabot[bot]' &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    uses: FinaticORG/.github/.github/workflows/reusable-licenses-pip.yml@fcce576d3e8ae967f8d05a6bd4020d245c79963c # .github main, 2026-12-20
+    uses: FinaticORG/.github/.github/workflows/reusable-licenses-pip.yml@9b4ce4ed702142045d66d2d06cdca9330f4f56a9 # .github main, 2026-12-20
     with:
       strict: true
 
@@ -64,6 +64,6 @@ jobs:
     if: >-
       inputs.codeql_languages != '' && github.actor != 'dependabot[bot]' &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    uses: FinaticORG/.github/.github/workflows/reusable-codeql.yml@fcce576d3e8ae967f8d05a6bd4020d245c79963c # .github main, 2026-12-20
+    uses: FinaticORG/.github/.github/workflows/reusable-codeql.yml@9b4ce4ed702142045d66d2d06cdca9330f4f56a9 # .github main, 2026-12-20
     with:
       languages: ${{ inputs.codeql_languages }}

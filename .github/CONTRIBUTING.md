@@ -60,3 +60,10 @@ Every issue should include:
 - Add a **Related Issues** section with direct links to dependent/coupled tasks.
 - Add a **Subtasks** checklist for child tasks when work can be split.
 - Keep relationships current as issues move across statuses.
+
+## How we work here
+
+- **Docs:** `README.md` covers the Dependabot and security templates; `docs/ARCHITECTURE.md` is the overview of this repo and the single home of the shared SDK facts (generation, auth, webhook verification, release); `sdk-tooling/README.md` owns the SDK tooling details; `sdk-conformance/README.md` owns the cross-language test vectors.
+- **Cross-repo truths** (service ownership, credentials, flags) are in the cross-repo sources-of-truth map (workspace file `knowledgebase/arch-review/SOURCES_OF_TRUTH.md`, not in this repo). The consolidated service-to-service credential table lives in the Infra repo only.
+- **Reuse, do not rewrite:** SDK plumbing goes into `sdk-tooling/` (never fork `curate_spec.py` in an SDK repo; add an option plus a test), shared TypeScript helpers into `sdk-core-ts/`, language-neutral test data into `sdk-conformance/`, security jobs into `reusable-*.yml`, and promotion logic into `actions/promotion-gate` and `actions/find-staging-build`.
+- **Docs rule:** a PR that changes behavior, config or flags, endpoints, schemas or service-to-service auth updates the matching doc in the same PR.
