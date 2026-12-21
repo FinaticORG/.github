@@ -1,0 +1,51 @@
+name: Promotion gate
+description: >
+  Outputs skip=true only when a promotion PR (default develop->staging, staging->main,
+  staging->develop) re-tests a head commit whose own push run of the calling workflow
+  already succeeded. Never fails: on any doubt skip=false. Use as a step of a job that
+  has `permissions: actions: read` and `continue-on-error: true`.
+
+inputs:
+  pairs:
+    description: Extended-regex alternation of allowed head->base branch pairs
+    required: false
+    default: "develop->staging|staging->main|staging->develop"
+  skip-merge-group:
+    description: Also output skip=true for merge_group events (the queue already tested the PR)
+    required: false
+    default: "false"
+  token:
+    description: Token for the Actions runs API (read)
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  skip:
+    description: "true when this run can skip heavy CI"
+    value: ${{ steps.check.outputs.skip }}
+
+runs:
+  using: composite
+  steps:
+    - id: check
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REPO: ${{ github.repository }}
+        WORKFLOW: ${{ github.workflow }}
+        EVENT: ${{ github.event_name }}
+        SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        PAIR: ${{ github.event.pull_request.head.ref }}->${{ github.event.pull_request.base.ref }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PAIRS: ${{ inputs.pairs }}
+        SKIP_MERGE_GROUP: ${{ inputs.skip-merge-group }}
+      run: |
+        skip=false
+        if [ "$SKIP_MERGE_GROUP" = true ] && [ "$EVENT" = merge_group ]; then skip=true; fi
+        if [ "$EVENT" = pull_request ] && [ "$SAME_REPO" = true ] && [[ "$PAIR" =~ ^($PAIRS)$ ]]; then
+          ok=$(gh api "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&event=push&status=success&per_page=50" \
+            --jq "[.workflow_runs[] | select(.name == env.WORKFLOW)] | length" 2>/dev/null || echo 0)
+          if [ "${ok:-0}" -gt 0 ] 2>/dev/null; then skip=true; fi
+        fi
+        echo "event=$EVENT pair=$PAIR head=$HEAD_SHA skip=$skip"
+        echo "skip=$skip" >> "$GITHUB_OUTPUT"
