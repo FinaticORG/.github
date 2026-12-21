@@ -85,6 +85,8 @@ survive rotation; verify raw bytes before parsing; unknown event types are retur
 **Release.** One flow for all (see `sdk-tooling/README.md`): `feature/*` -> `develop` -> promotion PR -> `main`; *Prepare release* opens `chore(release): vX.Y.Z`; tag the
 merge commit; the caller's `release.yml` (shared `sdk-release.yml`) verifies, tests, builds, creates the GitHub release from `CHANGELOG.md`, opens a develop sync PR, then publishes.
 
+**Docs ship with the SDK.** The public developer docs live in FinaticWeb (`apps/web/lib/sdks/snippets/`, `sdk-catalog.ts`, `sdk-docs.ts`; the `sdks/*.mdoc` pages and `generated-sdk-object/` are generated from them with `UPDATE_SDK_DOCS=1`). A release that changes a public method, package name, install command, minimum runtime version or webhook verification behavior is not done until a FinaticWeb PR updating those snippets is ready to merge when the new version is published, and the docs must describe the version users get from the registry (not unreleased develop). A breaking major (for example the 2.0 that removes `finatic.v1`) needs the snippet rewrite in the same release train.
+
 | SDK | Registry and mechanism |
 |---|---|
 | Node `@finatic/server-node`, JS client `@finatic/client` | npm, OIDC trusted publishing (bound to `release.yml`; the JS client to `publish.yml`) |
