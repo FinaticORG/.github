@@ -87,6 +87,8 @@ METHOD_NAMES = {
     "finaticV1GetAccountsAccountIdOrdersOrderIdEvents": "listOrderEvents",
     "finaticV1GetAccountsAccountIdOrdersOrderIdFills": "listOrderFills",
     "finaticV1GetAccountsAccountIdPositions": "listPositions",
+    "finaticV1PostAccountsAccountIdPositionsPositionIdExercise": "exercisePosition",
+    "finaticV1PostAccountsAccountIdPositionsPositionIdDoNotExercise": "doNotExercisePosition",
     "finaticV1GetAccountsAccountIdRiskStatus": "getRiskStatus",
     "finaticV1GetAccountsAccountIdTransactions": "listTransactions",
     "finaticV1GetAccountsAllocation": "getAllocation",
