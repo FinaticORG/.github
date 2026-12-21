@@ -1,0 +1,13 @@
+[run]
+source = sdk-tooling
+branch = True
+parallel = True
+# Scripts are also exercised as subprocesses (tests/test_*.py run them via
+# sys.executable); coverage patches child interpreters so those lines count.
+patch = subprocess
+omit = sdk-tooling/tests/*
+
+[report]
+show_missing = True
+# Enforced floor (measured 94% with subprocess coverage, 2026-12-20). Raise as tests are added.
+fail_under = 92
