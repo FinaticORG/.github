@@ -596,7 +596,7 @@ def main() -> int:
             continue
         for path, content in outputs.items():
             path.write_text(content)
-        ops = sum(len(v) for v in curated["paths"].values())
+        ops = sum(1 for item in curated["paths"].values() for m in item if m in METHODS)
         print(f"{profile}: {ops} operations, {len(curated['components']['schemas'])} schemas -> {target.relative_to(ROOT)}")
     if stale:
         print("curated specs are stale; run scripts/generate.sh", file=sys.stderr)

@@ -123,6 +123,9 @@ to `main`, then *Prepare release* with the version above.
 
 ## Tests
 
-`python -m pytest sdk-tooling/tests` (CI job `sdk-tooling-tests`). The per-SDK acceptance test for curation is
+`python -m pytest sdk-tooling/tests` (CI job `sdk-tooling-tests`). CI also gates coverage: it runs
+`coverage run --rcfile=sdk-tooling/.coveragerc -m pytest sdk-tooling/tests`, then `coverage combine` + `coverage report`
+(floor `fail_under` in `.coveragerc`, set just under the measured 94%). Scripts that tests run as subprocesses are measured
+too (`patch = subprocess`, coverage >= 7.10); raise the floor as tests are added. The per-SDK acceptance test for curation is
 `scripts/tooling.sh curate_spec --check`: the committed `spec/curated/*` must be byte-identical to what the pinned tool
 produces (enforced on every PR by `checks.yml`).
