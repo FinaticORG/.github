@@ -8,6 +8,11 @@ on:
         type: boolean
         required: false
         default: true
+      require_sha_pins:
+        description: Fail when a workflow or local action uses a third-party action or reusable workflow by tag/branch instead of a 40-hex commit SHA (COV12-05)
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -17,11 +22,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # Pinned release, SHA-256 verified (was: an unpinned download script from main).
       - name: Download actionlint
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
         run: |
-          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          set -euo pipefail
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}"
+          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+          mv "$RUNNER_TEMP/actionlint" ./actionlint
+
+      - name: Require SHA-pinned actions and reusable workflows
+        if: ${{ inputs.require_sha_pins }}
+        run: |
+          set -euo pipefail
+          # Allowed: local ./ refs, docker:// images, and owner/repo[/path]@<40-hex sha>.
+          bad=$(grep -RnoE --include='*.yml' --include='*.yaml' '^[[:space:]-]*uses:[[:space:]]*[^[:space:]#]+' .github action.yml action.yaml 2>/dev/null \
+            | sed -E 's/^([^:]+:[0-9]+):[[:space:]-]*uses:[[:space:]]*/\1 /' \
+            | grep -vE ' (\./|docker://)' \
+            | grep -vE ' [^@[:space:]]+@[0-9a-f]{40}$' || true)
+          if [ -n "$bad" ]; then
+            echo "Pin these to a full commit SHA (keep '# vX' as a comment):" >&2
+            echo "$bad" >&2
+            exit 1
+          fi
 
       # Disable embedded shellcheck style noise; actionlint still validates workflow structure.
       - name: Run actionlint
