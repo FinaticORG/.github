@@ -1,0 +1,69 @@
+name: Find staging-tested build
+description: >
+  Build once, promote the same image: finds a commit (HEAD or a parent with an identical
+  tree) whose staging push/dispatch run passed and deployed, and outputs its image tag.
+  The caller checks out the commit first (fetch-depth: 2) and gives the step an `if`.
+
+inputs:
+  core-ref-file:
+    description: File holding the pinned Core revision (read into core_revision)
+    required: true
+  token:
+    description: Token for the Actions runs API (read)
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  reuse_sha:
+    description: Commit whose staging build can be reused, empty if none
+    value: ${{ steps.reuse.outputs.reuse_sha }}
+  reuse_tag:
+    description: Image tag of that build, empty if none
+    value: ${{ steps.reuse.outputs.reuse_tag }}
+  head_sha:
+    description: Checked-out HEAD
+    value: ${{ steps.reuse.outputs.head_sha }}
+  core_revision:
+    description: Content of core-ref-file
+    value: ${{ steps.reuse.outputs.core_revision }}
+
+runs:
+  using: composite
+  steps:
+    - id: reuse
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REPO: ${{ github.repository }}
+        WORKFLOW: ${{ github.workflow }}
+        CORE_REF_FILE: ${{ inputs.core-ref-file }}
+      run: |
+        set -euo pipefail
+        head=$(git rev-parse HEAD)
+        tree=$(git rev-parse 'HEAD^{tree}')
+        core=$(tr -d '\r\n' < "$CORE_REF_FILE")
+        reuse_sha="" reuse_tag=""
+        # HEAD itself (workflow_dispatch redeploy) or a parent with the identical
+        # tree (staging->main merge commit). The latest successful staging-lane
+        # run counts: a push to staging or a workflow_dispatch from staging (a
+        # dispatch that targeted main wrote prod-* tags, so its staging-* tag
+        # lookup below misses and deploy builds instead).
+        for c in $(git rev-list --parents -n 1 HEAD); do
+          [ "$(git rev-parse "$c^{tree}")" = "$tree" ] || continue
+          run=$(gh api "repos/$REPO/actions/runs?head_sha=$c&status=success&per_page=50" \
+            --jq '[.workflow_runs[] | select(.name == env.WORKFLOW and .head_branch == "staging" and (.event == "push" or .event == "workflow_dispatch"))] | sort_by(.created_at) | last | select(. != null) | "\(.id) \(.run_attempt)"')
+          [ -n "$run" ] || continue
+          read -r id attempt <<< "$run"
+          deploy=$(gh api "repos/$REPO/actions/runs/$id/attempts/$attempt/jobs?per_page=50" \
+            --jq '[.jobs[] | select(.name == "deploy")][0].conclusion')
+          [ "$deploy" = success ] || continue
+          reuse_sha="$c" reuse_tag="staging-$c-$id-$attempt"
+          break
+        done
+        echo "head=$head reuse_sha=${reuse_sha:-none} reuse_tag=${reuse_tag:-none}"
+        {
+          echo "head_sha=$head"
+          echo "core_revision=$core"
+          echo "reuse_sha=$reuse_sha"
+          echo "reuse_tag=$reuse_tag"
+        } >> "$GITHUB_OUTPUT"
