@@ -57,6 +57,46 @@ Token names only: `FINATIC_API_SPEC_TOKEN` (read FinaticAPI; used by spec-sync a
 `CROSS_REPO_DISPATCH_TOKEN` (used in product-repo workflows to dispatch), `GH_READ_PACKAGES_TOKEN`, `FINATIC_CORE_READ_SSH_KEY`,
 `FINATIC_WEB_OPENAPI_DEPLOY_KEY`, `AWS_GITHUB_ACTIONS_ROLE_ARN` (product repos). The shared SDK workflows otherwise use the job's own `GITHUB_TOKEN`.
 
+## Shared SDK facts (single home; SDK repos link here)
+
+Applies to all 11 SDK repos: `FinaticServerSDK-{Node,Python,Go,Java,PHP,Ruby,DotNet}`, `FinaticClientSDK` (JS) and `FinaticClientSDK-{Dart,Swift,Kotlin}`.
+
+**Generated vs handwritten.** Each SDK is OpenAPI-generated client code (never edited by hand) plus a thin handwritten layer: entry class,
+transport with retries and typed errors, pagination, exact-decimal handling, order-body rules, Connect URL helpers, realtime and (server SDKs) webhook
+verification. Each SDK's own overview lists its files.
+
+**Contract and regeneration.** The contract is the FinaticAPI OpenAPI artifact, pinned in each SDK as `spec/finaticapi-v1.json` with
+`spec/finaticapi-v1.provenance.json`. FinaticAPI's `sdk-spec-dispatch.yml` dispatches `finatic-api-spec-updated`; the SDK's
+`spec-sync.yml` runs `scripts/generate.sh` and opens one `bot/spec-sync` PR into `develop`. `generate.sh` runs shared `curate_spec.py` (keeps only
+operations with `x-sdk-audiences: sdk`, prunes unused schemas, aborts if any credential-accepting route or model survives) into `spec/curated/*.json`,
+then OpenAPI Generator `7.18.0` (pinned Docker image). `checks.yml` fails a PR whose committed generated tree differs from a fresh generation
+(`scripts/tooling.sh check_drift`). A new API operation needs a method name in `curate_spec.py` first. Manual pull: `scripts/tooling.sh pull_spec [ref]`.
+
+**Auth.** Server SDKs hold the company API key (never in a browser or app) and mint a short-lived one-time token (`getToken`) or start a session
+(`startSession`; the session id is sent as `x-session-id`). Requests carry `X-Finatic-SDK` and `X-Finatic-Environment` (`live` or `sandbox`; a `fntc_sandbox_`
+key selects sandbox). Client SDKs (JS, Dart, Swift, Kotlin) only ever receive the 90-second one-time token and exchange it for a session. Default base URL
+`https://api.finatic.dev`; staging is `https://api-staging.finatic.dev`.
+
+**Webhook signature verification (server SDKs).** v2: header `Finatic-Signature-Timestamp` (Unix seconds of this send attempt) and `Finatic-Signature-V2: v2=<hex>`,
+HMAC-SHA256 of `<timestamp>.<raw body>` keyed with the endpoint secret's UTF-8 bytes, constant-time compare, 300 s default replay window measured on the
+signed send time. v1 fallback: `Finatic-Signature: sha256=<hex>` over the raw body with no freshness check (dedupe on `eventId`). Pass several secrets to
+survive rotation; verify raw bytes before parsing; unknown event types are returned, not rejected. Vectors: `sdk-conformance/webhook-signature.json`.
+
+**Release.** One flow for all (see `sdk-tooling/README.md`): `feature/*` -> `develop` -> promotion PR -> `main`; *Prepare release* opens `chore(release): vX.Y.Z`; tag the
+merge commit; the caller's `release.yml` (shared `sdk-release.yml`) verifies, tests, builds, creates the GitHub release from `CHANGELOG.md`, opens a develop sync PR, then publishes.
+
+| SDK | Registry and mechanism |
+|---|---|
+| Node `@finatic/server-node`, JS client `@finatic/client` | npm, OIDC trusted publishing (bound to `release.yml`; the JS client to `publish.yml`) |
+| Python `finatic-server-python` | PyPI, trusted publishing (`release.yml`) |
+| Go | Go module proxy fetches the tag; no credentials |
+| Java `dev.finatic:finatic-server`, Kotlin `dev.finatic:finatic-client` | Maven Central via Central Portal; secrets `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `MAVEN_GPG_PRIVATE_KEY`, `MAVEN_GPG_PASSPHRASE`; skipped when absent |
+| PHP `finatic/server-sdk` | Packagist; `PACKAGIST_USERNAME`, `PACKAGIST_TOKEN` optional, else the Packagist GitHub hook |
+| Ruby `finatic_server` | rubygems.org trusted publishing, gated on variable `RUBYGEMS_PUBLISH` |
+| .NET `Finatic.Server` | nuget.org trusted publishing, gated on variable `NUGET_USER` |
+| Dart `finatic_client` | pub.dev automated publishing, gated on variable `PUB_DEV_PUBLISH` |
+| Swift `FinaticClient` | SwiftPM: the plain `X.Y.Z` tag (no `v`) is the release |
+
 ## Required checks
 
 Branch protection and required-check lists are org/repo rulesets in GitHub, not files here. The check names come from the workflows
@@ -65,9 +105,5 @@ checks stay green. Treat GitHub settings as the source of truth.
 
 ## Links
 
-- [README](../README.md), [sdk-tooling README](../sdk-tooling/README.md), [sdk-conformance README](../sdk-conformance/README.md),
+- [README](../README.md) (templates and security policy), [sdk-tooling README](../sdk-tooling/README.md), [sdk-conformance README](../sdk-conformance/README.md),
   [CONTRIBUTING](../.github/CONTRIBUTING.md)
-
-## Superseded
-
-None found. (The README correctly lists the templates; the older "SDK tooling (all 11 repos)" text matches the code.)

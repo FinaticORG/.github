@@ -33,4 +33,4 @@ Resolves #<issue-number>
 3. 
 
 ### Docs
-- [ ] Documentation updated if needed
+- [ ] Docs updated, or not needed because: ___
