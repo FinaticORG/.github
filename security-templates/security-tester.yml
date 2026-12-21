@@ -26,12 +26,12 @@ permissions:
 
 jobs:
   actionlint:
-    uses: FinaticORG/.github/.github/workflows/reusable-actionlint.yml@main
+    uses: FinaticORG/.github/.github/workflows/reusable-actionlint.yml@fcce576d3e8ae967f8d05a6bd4020d245c79963c # .github main, 2026-12-20
     with:
       strict: true
 
   gitleaks:
-    uses: FinaticORG/.github/.github/workflows/reusable-gitleaks.yml@main
+    uses: FinaticORG/.github/.github/workflows/reusable-gitleaks.yml@fcce576d3e8ae967f8d05a6bd4020d245c79963c # .github main, 2026-12-20
     with:
       strict: true
       scan-mode: no-git
@@ -41,7 +41,7 @@ jobs:
       github.actor != 'dependabot[bot]' &&
       (github.event_name == 'schedule' ||
        github.event_name == 'workflow_dispatch')
-    uses: FinaticORG/.github/.github/workflows/reusable-osv.yml@main
+    uses: FinaticORG/.github/.github/workflows/reusable-osv.yml@fcce576d3e8ae967f8d05a6bd4020d245c79963c # .github main, 2026-12-20
     with:
       strict: true
 
@@ -50,6 +50,6 @@ jobs:
       github.actor != 'dependabot[bot]' &&
       (github.event_name == 'schedule' ||
        github.event_name == 'workflow_dispatch')
-    uses: FinaticORG/.github/.github/workflows/reusable-codeql.yml@main
+    uses: FinaticORG/.github/.github/workflows/reusable-codeql.yml@fcce576d3e8ae967f8d05a6bd4020d245c79963c # .github main, 2026-12-20
     with:
       languages: '["javascript-typescript"]'
