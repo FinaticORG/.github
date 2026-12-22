@@ -29,3 +29,9 @@ After editing a vector run `sdk-tooling/conformance.py manifest`, merge, then re
 `sync` again. A vector change that an SDK fails is a real bug in that SDK: fix the SDK, never loosen the vector.
 Fields not listed in a case's `expect` are not checked for that case. Compare decoded values, never raw strings
 (query order and percent-encoding style are not part of the contract).
+
+## Reserved names (method-map.json)
+
+Group `market-data` (camelCase `marketData`, Python `market_data`) with methods `quotes`, `bars`, `availability` is reserved for the
+market-data REST operations; `subscribe` is the hand-written WebSocket helper on the same group and is not in the map. A new
+operation needs a `method-map.json` entry (curation fails otherwise), added in the same change that adds the API operation.
