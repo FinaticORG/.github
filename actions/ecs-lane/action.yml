@@ -1,0 +1,53 @@
+name: ECS deploy lane
+description: >
+  Map a deploy lane (main = production, anything else = staging) to the ECS cluster, runtime
+  environment, ECR lane tag and protected-tag prefix used by the product deploy jobs. The caller
+  resolves the lane branch (workflow_dispatch input, repository_dispatch payload or ref name).
+
+inputs:
+  lane:
+    description: Target branch of the deploy, main or staging
+    required: true
+  core-ref:
+    description: Pinned FinaticCore commit built into the image (becomes broker_ref)
+    required: true
+
+outputs:
+  cluster:
+    description: ECS cluster name
+    value: ${{ steps.lane.outputs.cluster }}
+  broker_ref:
+    description: FinaticCore revision passed to the image build
+    value: ${{ steps.lane.outputs.broker_ref }}
+  runtime_env:
+    description: prod or staging
+    value: ${{ steps.lane.outputs.runtime_env }}
+  ecr_manifest_tag:
+    description: Convenience lane tag, production or staging
+    value: ${{ steps.lane.outputs.ecr_manifest_tag }}
+  protected_tag_prefix:
+    description: Prefix of the lifecycle-protected tag, prod or staging
+    value: ${{ steps.lane.outputs.protected_tag_prefix }}
+
+runs:
+  using: composite
+  steps:
+    - id: lane
+      shell: bash
+      env:
+        LANE: ${{ inputs.lane }}
+        CORE_REF: ${{ inputs.core-ref }}
+      run: |
+        set -euo pipefail
+        if [ "$LANE" = "main" ]; then
+          echo "cluster=finatic-cluster-production" >> "$GITHUB_OUTPUT"
+          echo "runtime_env=prod" >> "$GITHUB_OUTPUT"
+          echo "ecr_manifest_tag=production" >> "$GITHUB_OUTPUT"
+          echo "protected_tag_prefix=prod" >> "$GITHUB_OUTPUT"
+        else
+          echo "cluster=finatic-cluster-staging" >> "$GITHUB_OUTPUT"
+          echo "runtime_env=staging" >> "$GITHUB_OUTPUT"
+          echo "ecr_manifest_tag=staging" >> "$GITHUB_OUTPUT"
+          echo "protected_tag_prefix=staging" >> "$GITHUB_OUTPUT"
+        fi
+        echo "broker_ref=$CORE_REF" >> "$GITHUB_OUTPUT"
