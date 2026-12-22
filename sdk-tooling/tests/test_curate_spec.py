@@ -357,3 +357,14 @@ def test_method_map_positional_lists_are_well_formed(curate) -> None:
         assert isinstance(entry["positional"], list) and isinstance(entry["optionsRequired"], bool)
         assert entry["positional"].count("body") <= 1
         assert not entry["positional"] or entry["positional"][-1] == "body" or "body" not in entry["positional"]
+
+
+def test_idempotency_key_required_flag_mode_keeps_it_required_but_flagged(curate) -> None:
+    curate.CFG = {"clean_names": True, "idempotency_key_mode": "required-flag"}
+    spec = _envelope_spec()
+    spec["paths"]["/api/v1/sessions"]["post"]["parameters"] = [
+        {"in": "header", "name": "Idempotency-Key", "required": True, "schema": {"type": "string"}},
+    ]
+    post = curate.curate(spec, "server")["paths"]["/api/v1/sessions"]["post"]
+    key = post["parameters"][0]
+    assert (key["required"], key["x-finatic-required"], post["x-finatic-options-required"]) == (True, True, True)

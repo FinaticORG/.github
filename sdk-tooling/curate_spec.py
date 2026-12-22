@@ -36,8 +36,10 @@ sdk-tooling.json ``curate`` keys (all optional):
                               (`orders` + `list`), so generators emit `OrdersApi.list`. The map is the
                               one source for the call shape in every SDK; `x-finatic-operation-id` keeps
                               the API's id. Also names every request body `body`, and moves the required
-                              Idempotency-Key header out of the positional arguments (`required: false` +
-                              `x-finatic-required: true`; the operation gets `x-finatic-options-required`).
+                              Idempotency-Key header out of the positional arguments (see
+                              `idempotency_key_mode`; the operation gets `x-finatic-options-required`).
+  idempotency_key_mode        "optional" (default) | "required-flag". With clean_names: how the required
+                              Idempotency-Key leaves the positional list (see clean_operation).
                               Call shape: required path ids in path order, other required params, the
                               required body, then options (query params, idempotency key, paging).
   unwrap_envelope             bool, default false. The 2xx response schema becomes the envelope's
@@ -281,15 +283,19 @@ def clean_operation(op: dict, original: str) -> None:
     if "requestBody" in op:
         op["x-codegen-request-body-name"] = "body"
     # The call shape is (required path ids, other required params, required body, options): the
-    # Idempotency-Key header belongs in the options, so the generated signature must not make it a
-    # positional argument. The API still requires it; generators that can (TypeScript) keep it a
-    # required option via x-finatic-required.
+    # Idempotency-Key header belongs in the options, so it must not be a positional argument. The API
+    # still requires it. `idempotency_key_mode`:
+    #   "optional" (default): `required: false` + x-finatic-required, for generators whose positional
+    #       list is "required parameters" (TypeScript); the generator's template keeps it a required option.
+    #   "required-flag": stays `required: true` + x-finatic-required, for generators whose template moves
+    #       flagged parameters to required keyword-only arguments (Python: `*, idempotency_key`).
+    mode = CFG.get("idempotency_key_mode", "optional")
     for param in op.get("parameters", []):
         if param.get("in") == "header" and param.get("name", "").lower() == "idempotency-key" and param.get("required"):
-            param["required"] = False
+            if mode == "optional":
+                param["required"] = False
             param["x-finatic-required"] = True
             op["x-finatic-options-required"] = True
-
 
 def _non_null(schema: dict) -> dict:
     members = schema.get("anyOf")
