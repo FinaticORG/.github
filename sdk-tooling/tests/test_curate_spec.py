@@ -337,3 +337,23 @@ def test_unwrap_envelope_returns_the_data_schema_and_flags_lists(curate) -> None
     obj = curate.curate(spec, "server")["paths"]["/api/v1/accounts"]["get"]
     assert obj["responses"]["200"]["content"]["application/json"]["schema"] == {"$ref": SCHEMA + "Account"}
     assert "x-finatic-paged" not in obj
+
+
+def test_clean_names_moves_the_idempotency_key_into_the_options(curate) -> None:
+    curate.CFG = {"clean_names": True}
+    spec = _envelope_spec()
+    spec["paths"]["/api/v1/sessions"]["post"]["parameters"] = [
+        {"in": "header", "name": "Idempotency-Key", "required": True, "schema": {"type": "string"}},
+        {"in": "query", "name": "q", "required": True},
+    ]
+    post = curate.curate(spec, "server")["paths"]["/api/v1/sessions"]["post"]
+    key, q = post["parameters"]
+    assert (key["required"], key["x-finatic-required"], post["x-finatic-options-required"]) == (False, True, True)
+    assert q["required"] is True  # other required parameters stay positional
+
+
+def test_method_map_positional_lists_are_well_formed(curate) -> None:
+    for entry in curate.clean_names_map().values():
+        assert isinstance(entry["positional"], list) and isinstance(entry["optionsRequired"], bool)
+        assert entry["positional"].count("body") <= 1
+        assert not entry["positional"] or entry["positional"][-1] == "body" or "body" not in entry["positional"]
