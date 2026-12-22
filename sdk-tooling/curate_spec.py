@@ -269,12 +269,18 @@ def curate(spec: dict, profile: str) -> dict:
     return out
 
 
+IDEMPOTENCY_KEY_MODES = {"optional", "required-flag"}
+
+
 def clean_names_map() -> dict:
     return json.loads(MAP_FILE.read_text())["operations"]
 
 
 def clean_operation(op: dict, original: str) -> None:
     """Group + method from the shared rename map; request bodies are always called `body`."""
+    mode = CFG.get("idempotency_key_mode", "optional")
+    if mode not in IDEMPOTENCY_KEY_MODES:
+        sys.exit(f"curate.idempotency_key_mode must be one of {sorted(IDEMPOTENCY_KEY_MODES)}, got {mode!r}")
     entry = clean_names_map().get(original)
     if entry is None:
         sys.exit(f"add a sdk-conformance/method-map.json entry for new operation {original}")
@@ -296,6 +302,7 @@ def clean_operation(op: dict, original: str) -> None:
                 param["required"] = False
             param["x-finatic-required"] = True
             op["x-finatic-options-required"] = True
+
 
 def _non_null(schema: dict) -> dict:
     members = schema.get("anyOf")
