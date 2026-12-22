@@ -32,6 +32,12 @@ jobs:
           python -m coverage combine --rcfile=sdk-tooling/.coveragerc
           python -m coverage report --rcfile=sdk-tooling/.coveragerc
 
+  shell-action-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: bash scripts/test-ecr-tag-digest.sh
+
   sdk-core-ts:
     runs-on: ubuntu-latest
     steps:

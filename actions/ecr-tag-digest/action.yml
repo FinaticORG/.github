@@ -1,0 +1,43 @@
+name: Tag an ECR image digest
+description: >
+  Point an ECR tag at an existing image digest without pulling or pushing layers, then verify the
+  tag resolves to that digest. One home for the deploy lane tag (staging/production) and the
+  lifecycle-protected rollback tag (Infra modules/ecs never expires the newest 50 prod-* and 30
+  staging-* tagged images). Needs AWS credentials in the job; the runner provides aws and jq.
+
+inputs:
+  repository:
+    description: ECR repository name
+    required: true
+  digest:
+    description: Image digest (sha256:...), for example the deploy step's image_digest output
+    required: true
+  tag:
+    description: Tag to add, for example production, or prod-<sha>-<run_id>-<attempt>
+    required: true
+  best-effort:
+    description: >
+      "true" turns a failure into a warning (use after the rollout already succeeded, for the
+      protected rollback tag); "false" fails the step (use for the lane tag).
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        REPOSITORY: ${{ inputs.repository }}
+        DIGEST: ${{ inputs.digest }}
+        TAG: ${{ inputs.tag }}
+        BEST_EFFORT: ${{ inputs.best-effort }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        if bash "$ACTION_PATH/ecr_tag_digest.sh" "$REPOSITORY" "$DIGEST" "$TAG"; then
+          echo "Tagged $REPOSITORY@$DIGEST as $TAG"
+        elif [ "$BEST_EFFORT" = true ]; then
+          echo "::warning::Could not add ECR tag $TAG to $REPOSITORY@${DIGEST:-<none>}; the deployed image relies on the generic tagged-build retention until tagged manually."
+        else
+          echo "::error::Could not add ECR tag $TAG to $REPOSITORY@${DIGEST:-<none>}"
+          exit 1
+        fi
