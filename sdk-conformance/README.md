@@ -32,6 +32,6 @@ Fields not listed in a case's `expect` are not checked for that case. Compare de
 
 ## Reserved names (method-map.json)
 
-Group `market-data` (camelCase `marketData`, Python `market_data`) with methods `quotes`, `bars`, `availability` is reserved for the
+Group `market-data` (camelCase `marketData`, Python `market_data`) with methods `quotes`, `bars`, `availability`, `connectionAvailability` is reserved for the
 market-data REST operations; `subscribe` is the hand-written WebSocket helper on the same group and is not in the map. A new
 operation needs a `method-map.json` entry (curation fails otherwise), added in the same change that adds the API operation.
