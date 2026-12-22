@@ -31,6 +31,20 @@ Rules (identical everywhere):
   * credential guard: no broker-login route/model/property may survive
 
 sdk-tooling.json ``curate`` keys (all optional):
+  clean_names                 bool, default false. Rename every operation to its method in
+                              sdk-conformance/method-map.json and retag it with its group
+                              (`orders` + `list`), so generators emit `OrdersApi.list`. The map is the
+                              one source for the call shape in every SDK; `x-finatic-operation-id` keeps
+                              the API's id. Also names every request body `body`, and moves the required
+                              Idempotency-Key header out of the positional arguments (see
+                              `idempotency_key_mode`; the operation gets `x-finatic-options-required`).
+  idempotency_key_mode        "optional" (default) | "required-flag". With clean_names: how the required
+                              Idempotency-Key leaves the positional list (see clean_operation).
+                              Call shape: required path ids in path order, other required params, the
+                              required body, then options (query params, idempotency key, paging).
+  unwrap_envelope             bool, default false. The 2xx response schema becomes the envelope's
+                              `success.data` schema (list operations get `x-finatic-paged: true`);
+                              the SDK transport unwraps the wire envelope and throws on `error`.
   collapse_freeform           bool, default true. anyOf/oneOf [free-form, X] -> free-form.
   collapse_enum_string_unions bool, default false. [string enum, string] -> string.
   helper_schemas              extra schema names kept for the hand-written helper layer.
@@ -87,6 +101,8 @@ METHOD_NAMES = {
     "finaticV1GetAccountsAccountIdOrdersOrderIdEvents": "listOrderEvents",
     "finaticV1GetAccountsAccountIdOrdersOrderIdFills": "listOrderFills",
     "finaticV1GetAccountsAccountIdPositions": "listPositions",
+    "finaticV1PostAccountsAccountIdPositionsPositionIdExercise": "exercisePosition",
+    "finaticV1PostAccountsAccountIdPositionsPositionIdDoNotExercise": "doNotExercisePosition",
     "finaticV1GetAccountsAccountIdRiskStatus": "getRiskStatus",
     "finaticV1GetAccountsAccountIdTransactions": "listTransactions",
     "finaticV1GetAccountsAllocation": "getAllocation",
@@ -131,6 +147,7 @@ METHOD_NAMES = {
     "finaticV1PostWebhooksSubscriptionsSubscriptionIdRedeliveries": "createWebhookRedelivery",
     "finaticV1GetWebhooksSubscriptionsSubscriptionIdRedeliveriesRedeliveryId": "getWebhookRedelivery",
 }
+MAP_FILE = Path(__file__).resolve().parent.parent / "sdk-conformance" / "method-map.json"
 METHODS = {"get", "put", "post", "delete", "patch", "head", "options"}
 
 
@@ -202,6 +219,10 @@ def curate(spec: dict, profile: str) -> dict:
                 sys.exit(f"{profile}: add a METHOD_NAMES entry for new operation {original}")
             op["operationId"] = METHOD_NAMES[original]
             op["x-finatic-operation-id"] = original
+            if CFG.get("clean_names"):
+                clean_operation(op, original)
+            if CFG.get("unwrap_envelope"):
+                unwrap_envelope(op, spec)
             op["parameters"] = [
                 p
                 for p in op.get("parameters", [])
@@ -240,10 +261,85 @@ def curate(spec: dict, profile: str) -> dict:
         out["components"]["securitySchemes"].pop("FinaticCompanyApiKey", None)
     out["components"]["securitySchemes"].pop("FinaticOwnerJWT", None)
     used_tags = {t for item in paths.values() for op in item.values() if isinstance(op, dict) for t in op.get("tags", [])}
-    if "tags" in out:
+    if CFG.get("clean_names"):
+        out["tags"] = [{"name": t} for t in sorted(used_tags)]
+    elif "tags" in out:
         out["tags"] = [t for t in out["tags"] if t.get("name") in used_tags]
     out["info"]["x-finatic-sdk-profile"] = profile
     return out
+
+
+IDEMPOTENCY_KEY_MODES = {"optional", "required-flag"}
+
+
+def clean_names_map() -> dict:
+    return json.loads(MAP_FILE.read_text())["operations"]
+
+
+def clean_operation(op: dict, original: str) -> None:
+    """Group + method from the shared rename map; request bodies are always called `body`."""
+    mode = CFG.get("idempotency_key_mode", "optional")
+    if mode not in IDEMPOTENCY_KEY_MODES:
+        sys.exit(f"curate.idempotency_key_mode must be one of {sorted(IDEMPOTENCY_KEY_MODES)}, got {mode!r}")
+    entry = clean_names_map().get(original)
+    if entry is None:
+        sys.exit(f"add a sdk-conformance/method-map.json entry for new operation {original}")
+    op["operationId"] = entry["method"]
+    op["tags"] = [entry["group"]]
+    if "requestBody" in op:
+        op["x-codegen-request-body-name"] = "body"
+    # The call shape is (required path ids, other required params, required body, options): the
+    # Idempotency-Key header belongs in the options, so it must not be a positional argument. The API
+    # still requires it. `idempotency_key_mode`:
+    #   "optional" (default): `required: false` + x-finatic-required, for generators whose positional
+    #       list is "required parameters" (TypeScript); the generator's template keeps it a required option.
+    #   "required-flag": stays `required: true` + x-finatic-required, for generators whose template moves
+    #       flagged parameters to required keyword-only arguments (Python: `*, idempotency_key`).
+    mode = CFG.get("idempotency_key_mode", "optional")
+    for param in op.get("parameters", []):
+        if param.get("in") == "header" and param.get("name", "").lower() == "idempotency-key" and param.get("required"):
+            if mode == "optional":
+                param["required"] = False
+            param["x-finatic-required"] = True
+            op["x-finatic-options-required"] = True
+
+
+def _non_null(schema: dict) -> dict:
+    members = schema.get("anyOf")
+    if isinstance(members, list):
+        rest = [m for m in members if m != {"type": "null"}]
+        if len(rest) == 1:
+            return rest[0]
+    return schema
+
+
+def unwrap_envelope(op: dict, spec: dict) -> None:
+    """2xx response schema: FinaticResponse envelope -> its `success.data` schema."""
+    schemas = spec["components"]["schemas"]
+
+    def resolve(node: dict) -> dict:
+        node = _non_null(node)
+        while "$ref" in node and node["$ref"].startswith("#/components/schemas/"):
+            node = _non_null(schemas[node["$ref"].rsplit("/", 1)[1]])
+        return node
+
+    for code, response in op.get("responses", {}).items():
+        if not str(code).startswith("2"):
+            continue
+        media = response.get("content", {}).get("application/json")
+        if not media:
+            continue
+        envelope = resolve(media["schema"])
+        success = envelope.get("properties", {}).get("success")
+        if success is None:
+            continue
+        payload = resolve(success)
+        data = payload.get("properties", {}).get("data")
+        if data is None:
+            continue
+        media["schema"] = copy.deepcopy(_non_null(data))
+        if media["schema"].get("type") == "array" and "meta" in payload.get("properties", {}):
+            op["x-finatic-paged"] = True  # a list: page metadata travels with it (page_meta / pageMeta)
 
 
 FREEFORM = {"additionalProperties": True, "type": "object"}
