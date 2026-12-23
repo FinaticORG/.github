@@ -49,6 +49,8 @@ Unmerged-branch shas work while the branch exists, but re-pin to the merged sha 
   "profile": "server",                       // server | client: which curated spec this SDK generates from
   "curate": {                                 // all optional, see curate_spec.py docstring
     "collapse_freeform": true,                //   default true (Python: false)
+    "clean_names": true,                      //   groups + methods from sdk-conformance/method-map.json (`orders.list`)
+    "unwrap_envelope": true,                  //   2xx schema = envelope `success.data`; the SDK transport unwraps
     "collapse_enum_string_unions": false,     //   .NET: true
     "helper_schemas": ["FDXBrokerOrderGroup"],//   schemas kept for hand-written helpers
     "helper_schemas_all_profiles": false,     //   JS client: true

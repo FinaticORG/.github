@@ -276,3 +276,105 @@ def test_cli_fails_when_credential_surface_survives(sdk_root: Path) -> None:
     (sdk_root / "spec/finaticapi-v1.provenance.json").write_text(json.dumps({"sha256": hashlib.sha256(raw).hexdigest()}))
     result = cli(sdk_root)
     assert result.returncode != 0 and "broker-credential surface" in result.stderr
+
+
+# --- clean call shape: one rename map, unwrapped responses -------------------------------------
+
+def _envelope_spec() -> dict:
+    spec = base_spec()
+    schemas = spec["components"]["schemas"]
+    schemas["AccountListEnvelope"] = {"properties": {
+        "success": {"anyOf": [{"$ref": SCHEMA + "AccountListPayload"}, {"type": "null"}]},
+        "error": {"type": "object"}}}
+    schemas["AccountListPayload"] = {"properties": {
+        "data": {"anyOf": [{"items": {"$ref": SCHEMA + "Account"}, "type": "array"}, {"type": "null"}]},
+        "meta": {"$ref": SCHEMA + "PageMeta"}}}
+    schemas["PageMeta"] = {"type": "object"}
+    spec["paths"]["/api/v1/accounts"]["get"]["responses"]["200"]["content"]["application/json"]["schema"] = {
+        "$ref": SCHEMA + "AccountListEnvelope"}
+    spec["paths"]["/api/v1/webhooks/catalog"]["get"]["requestBody"] = {"content": {"application/json": {"schema": {"type": "object"}}}}
+    return spec
+
+
+def test_method_map_covers_every_method_name_and_is_unique(curate) -> None:
+    entries = curate.clean_names_map()
+    assert set(entries) == set(curate.METHOD_NAMES)
+    pairs = [(e["group"], e["method"]) for e in entries.values()]
+    assert len(pairs) == len(set(pairs))
+    assert all(e["method"][0].islower() and "_" not in e["method"] for e in entries.values())
+    assert all(e["profiles"] and set(e["profiles"]) <= {"server", "client"} for e in entries.values())
+
+
+def test_clean_names_retag_and_name_body(curate) -> None:
+    curate.CFG = {"clean_names": True}
+    out = curate.curate(_envelope_spec(), "server")
+    accounts = out["paths"]["/api/v1/accounts"]["get"]
+    assert (accounts["tags"], accounts["operationId"]) == (["accounts"], "list")
+    assert accounts["x-finatic-operation-id"] == "finaticV1GetAccounts"
+    catalog = out["paths"]["/api/v1/webhooks/catalog"]["get"]
+    assert (catalog["tags"], catalog["operationId"], catalog["x-codegen-request-body-name"]) == (["webhooks"], "catalog", "body")
+    assert out["paths"]["/api/v1/sessions"]["post"]["operationId"] == "create"
+    assert [t["name"] for t in out["tags"]] == ["accounts", "sessions", "webhooks"]
+
+
+def test_clean_names_off_keeps_legacy_names(curate) -> None:
+    out = curate.curate(_envelope_spec(), "server")
+    assert out["paths"]["/api/v1/accounts"]["get"]["operationId"] == "listAccounts"
+    assert "x-codegen-request-body-name" not in out["paths"]["/api/v1/webhooks/catalog"]["get"]
+
+
+def test_unwrap_envelope_returns_the_data_schema_and_flags_lists(curate) -> None:
+    curate.CFG = {"unwrap_envelope": True}
+    out = curate.curate(_envelope_spec(), "server")
+    accounts = out["paths"]["/api/v1/accounts"]["get"]
+    schema = accounts["responses"]["200"]["content"]["application/json"]["schema"]
+    assert schema == {"items": {"$ref": SCHEMA + "Account"}, "type": "array"}
+    assert accounts["x-finatic-paged"] is True
+    assert "AccountListEnvelope" not in out["components"]["schemas"]  # envelope pruned once unreferenced
+    # an object response is unwrapped but not flagged as paged
+    spec = _envelope_spec()
+    spec["components"]["schemas"]["AccountListPayload"]["properties"]["data"] = {"$ref": SCHEMA + "Account"}
+    obj = curate.curate(spec, "server")["paths"]["/api/v1/accounts"]["get"]
+    assert obj["responses"]["200"]["content"]["application/json"]["schema"] == {"$ref": SCHEMA + "Account"}
+    assert "x-finatic-paged" not in obj
+
+
+def test_clean_names_moves_the_idempotency_key_into_the_options(curate) -> None:
+    curate.CFG = {"clean_names": True}
+    spec = _envelope_spec()
+    spec["paths"]["/api/v1/sessions"]["post"]["parameters"] = [
+        {"in": "header", "name": "Idempotency-Key", "required": True, "schema": {"type": "string"}},
+        {"in": "query", "name": "q", "required": True},
+    ]
+    post = curate.curate(spec, "server")["paths"]["/api/v1/sessions"]["post"]
+    key, q = post["parameters"]
+    assert (key["required"], key["x-finatic-required"], post["x-finatic-options-required"]) == (False, True, True)
+    assert q["required"] is True  # other required parameters stay positional
+
+
+def test_method_map_positional_lists_are_well_formed(curate) -> None:
+    for entry in curate.clean_names_map().values():
+        assert isinstance(entry["positional"], list) and isinstance(entry["optionsRequired"], bool)
+        assert entry["positional"].count("body") <= 1
+        assert not entry["positional"] or entry["positional"][-1] == "body" or "body" not in entry["positional"]
+
+
+def test_idempotency_key_required_flag_mode_keeps_it_required_but_flagged(curate) -> None:
+    curate.CFG = {"clean_names": True, "idempotency_key_mode": "required-flag"}
+    spec = _envelope_spec()
+    spec["paths"]["/api/v1/sessions"]["post"]["parameters"] = [
+        {"in": "header", "name": "Idempotency-Key", "required": True, "schema": {"type": "string"}},
+    ]
+    post = curate.curate(spec, "server")["paths"]["/api/v1/sessions"]["post"]
+    key = post["parameters"][0]
+    assert (key["required"], key["x-finatic-required"], post["x-finatic-options-required"]) == (True, True, True)
+
+
+def test_unknown_idempotency_key_mode_is_rejected(curate) -> None:
+    curate.CFG = {"clean_names": True, "idempotency_key_mode": "requiredflag"}
+    spec = _envelope_spec()
+    spec["paths"]["/api/v1/sessions"]["post"]["parameters"] = [
+        {"in": "header", "name": "Idempotency-Key", "required": True, "schema": {"type": "string"}},
+    ]
+    with pytest.raises(SystemExit, match="idempotency_key_mode"):
+        curate.curate(spec, "server")
